@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CoreAppGroup</key><string>$(CORE_APP_GROUP)</string>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
+    <key>CFBundleDisplayName</key><string>CoreWidgets</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSAudioCaptureUsageDescription</key><string>Animate the optional spectrum using audio from your selected music player. CoreWidgets does not record, save or upload audio.</string>
+    <key>NSAppleEventsUsageDescription</key><string>CoreWidgets uses Automation to control Apple Music or Spotify, or to ask Finder to empty the Trash when you enable that action.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>CoreWidgets shows a note in the notch when a download finishes.</string>
+    <key>NSCalendarsFullAccessUsageDescription</key><string>CoreWidgets reads the dates and titles of events to show your agenda. It does not create or edit events.</string>
+    <key>SUFeedURL</key><string>https://ckesid.gr/corewidgets/appcast.xml</string>
+    <key>SUPublicEDKey</key><string>GN2raDJmpugs7SQUpX7SgPdWm2y9+pTymkrLWtgObhc=</string>
+    <key>SUEnableAutomaticChecks</key><true/>
+    <key>SUVerifyUpdateBeforeExtraction</key><true/>
+    <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleURLName</key><string>gr.ckesidis.core.open</string>
+        <key>CFBundleURLSchemes</key><array><string>ckesid-core</string></array>
+    </dict></array>
+</dict></plist>

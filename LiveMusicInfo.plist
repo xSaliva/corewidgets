@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleDisplayName</key><string>CoreWidgets Live Music</string>
+    <key>CoreAppGroup</key><string>$(CORE_APP_GROUP)</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>LSUIElement</key><true/>
+    <key>NSAudioCaptureUsageDescription</key><string>Animate the optional spectrum using audio from your selected music player. CoreWidgets does not record, save or upload audio.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Live Music needs permission to display and control Apple Music or Spotify while CoreWidgets is closed.</string>
+</dict></plist>

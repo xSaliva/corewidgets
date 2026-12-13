@@ -1,0 +1,17 @@
+DerivedData/
+.build/
+build/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+.tmp/
+.env
+.env.*
+*.p8
+*.p12
+*.pem
+*.b64
+*.mobileprovision
+*.xcarchive
+*.xcresult
+*.dmg

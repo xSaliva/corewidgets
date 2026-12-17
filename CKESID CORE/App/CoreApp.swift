@@ -123,7 +123,7 @@ final class CoreLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard launched, let model, let quickPanel else { return }
         model.startObservingAudioOutput()
         PowerWatcher.shared.start()
-        PowerWatcher.shared.onNotice = { [weak quickPanel] icon, text in quickPanel?.showNotice(icon, text) }
+        PowerWatcher.shared.onNotice = { [weak quickPanel] activity in quickPanel?.showActivity(activity) }
         ProGate.present = { ProWindow.show(highlighting: $0) }
         ProStore.shared.presentTrialEnded = { ProWindow.show() }
         ProStore.shared.start()
@@ -138,9 +138,11 @@ final class CoreLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.presentDashboard()
         }
         NotchControls.shared.install(model: model, panel: quickPanel)
-        DownloadWatcher.shared.onFinish = { [weak quickPanel] name in quickPanel?.showNotice("arrow.down.circle.fill", name) }
+        DownloadWatcher.shared.onFinish = { [weak quickPanel] name in
+            quickPanel?.showActivity(NotchActivity(symbol: "arrow.down.circle.fill", title: name, detail: "Downloaded", tone: .signal))
+        }
         DownloadWatcher.shared.start()
-        HeadphonesWatcher.shared.onNotice = { [weak quickPanel] symbol, text in quickPanel?.showNotice(symbol, text) }
+        HeadphonesWatcher.shared.onNotice = { [weak quickPanel] activity in quickPanel?.showActivity(activity) }
         HeadphonesWatcher.shared.start()
         AppUpdater.shared.onFound = { [weak quickPanel] version in quickPanel?.showNotice("arrow.down.app.fill", "CoreWidgets \(version) is ready") }
         AppUpdater.shared.start()

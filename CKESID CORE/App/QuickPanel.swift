@@ -1,8 +1,10 @@
 import AppKit
 import CoreGraphics
+import CoreImage
 import Darwin
 import IOKit.ps
 import SwiftUI
+import UniformTypeIdentifiers
 import notify
 
 enum QuickPanelMetrics {
@@ -76,13 +78,14 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         case track(String, Data?)
         case notice(String, String)
         case brightness(Int)
+        case activity(NotchActivity)
 
         /// Shown as a small bar; nil when there is nothing to measure.
         var level: Int? {
             switch self {
             case let .sound(level, muted): muted ? 0 : level ?? 0
             case let .brightness(level): level
-            case .track, .notice: nil
+            case .track, .notice, .activity: nil
             }
         }
 
@@ -92,11 +95,26 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
             case let .track(title, _): title
             case let .notice(_, text): text
             case let .brightness(level): "\(level)%"
+            case let .activity(activity): activity.detail.isEmpty ? activity.title : "\(activity.title), \(activity.detail)"
+            }
+        }
+
+        /// Volume, brightness and activities drop below the notch as a small island; the rest stay beside it.
+        var drops: Bool {
+            switch self {
+            case .sound, .brightness, .activity: true
+            case .track, .notice: false
             }
         }
     }
 
+    /// How far an island reaches below the notch.
+    static let dropHeight: CGFloat = 50
+
     private(set) var glance: Glance?
+    private(set) var backdrop = NotchBackdrop(rawValue: UserDefaults.standard.string(forKey: preferenceKey("backdrop")) ?? "") ?? .black
+    private(set) var backdropTint = NotchTint(rawValue: UserDefaults.standard.string(forKey: preferenceKey("backdrop-tint")) ?? "") ?? .violet
+    private(set) var backdropPicture: NSImage? = NotchBackdrop.storedPicture()
     private(set) var showsGlances = UserDefaults.standard.object(forKey: preferenceKey("glances")) as? Bool ?? true
     private(set) var outputLayouts: OutputLayouts = {
         guard let data = UserDefaults.standard.data(forKey: preferenceKey("output-layouts")),
@@ -183,7 +201,9 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         model.onAudioChange = { [weak self] previous, current in
             guard let self else { return }
             if previous.device?.uid != current.device?.uid {
-                if previous.device != nil, let name = current.device?.name { presentGlance(.notice("hifispeaker.fill", name)) }
+                if previous.device != nil, let name = current.device?.name {
+                    presentGlance(.activity(NotchActivity(symbol: "hifispeaker.fill", title: name, detail: "Sound output")))
+                }
                 scheduleSmartLayoutReview()
             } else if current.current != nil && (previous.volume != current.volume || previous.muted != current.muted) {
                 presentGlance(.sound(current.volume.map(Measures.percent), current.muted == true))
@@ -203,7 +223,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         model.focusCycle.onSegmentEnd = { [weak self] ended in
             TimerAlert.ring()
             let note = TimerAlert.notice(for: ended)
-            self?.presentGlance(.notice(note.0, note.1), lasting: 5)
+            self?.presentGlance(.activity(NotchActivity(symbol: note.0, title: note.1, detail: "Timer", tone: .signal)), lasting: 5)
         }
         if pet.enabled { pet.refreshPlayback?() }
         let services = model.services
@@ -295,6 +315,30 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
     @objc private func playerDidChange() {
         // Treat the broadcast only as a hint. PanelServices reads the actual, authorized Music process.
         if pet.enabled || (mode == .compact && showsGlances) { model?.services.musicChangedExternally() }
+    }
+
+    func setBackdrop(_ value: NotchBackdrop) {
+        if value == .picture && backdropPicture == nil { choosePicture(); return }
+        backdrop = value
+        UserDefaults.standard.set(value.rawValue, forKey: Self.preferenceKey("backdrop"))
+    }
+
+    func setBackdropTint(_ value: NotchTint) {
+        backdropTint = value
+        UserDefaults.standard.set(value.rawValue, forKey: Self.preferenceKey("backdrop-tint"))
+        if backdrop != .tint { setBackdrop(.tint) }
+    }
+
+    /// Asks for a picture, keeps a smaller copy of it, and uses it behind the notch.
+    func choosePicture() {
+        let open = NSOpenPanel()
+        open.allowedContentTypes = [.image]
+        open.allowsMultipleSelection = false
+        open.message = "Choose a picture for the notch background"
+        NSApp.activate(ignoringOtherApps: true)
+        guard open.runModal() == .OK, let url = open.url, let image = NotchBackdrop.storePicture(from: url) else { return }
+        backdropPicture = image
+        setBackdrop(.picture)
     }
 
     func setShowsGlances(_ value: Bool) {
@@ -419,6 +463,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
     func showVolume(_ value: Double?, muted: Bool) { presentGlance(.sound(value.map(Measures.percent), muted)) }
     func showBrightness(_ value: Double) { presentGlance(.brightness(Measures.percent(value))) }
     func showNotice(_ icon: String, _ text: String) { presentGlance(.notice(icon, text)) }
+    func showActivity(_ activity: NotchActivity, lasting seconds: Double = 3.4) { presentGlance(.activity(activity), lasting: seconds) }
 
     private func presentGlance(_ next: Glance, lasting seconds: Double = 2.6) {
         guard canShowGlance else { return }
@@ -427,7 +472,11 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         updateBridgeFrame()
         glanceTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            let dropped = self?.glance?.drops == true
             self?.clearGlance()
+            // Let the island fold back up before the window shrinks around it.
+            if dropped { try? await Task.sleep(for: .seconds(0.4)) }
+            guard self?.glance == nil else { return }
             self?.updateBridgeFrame()
         }
     }
@@ -453,7 +502,12 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
 
     func updateBridgeFrame() {
         guard let notch else { return }
-        bridgeWindow?.setFrame(notch.bridge.insetBy(dx: -glanceExtension, dy: 0), display: true)
+        var frame = notch.bridge.insetBy(dx: -glanceExtension, dy: 0)
+        if glance?.drops == true {
+            frame.origin.y -= Self.dropHeight
+            frame.size.height += Self.dropHeight
+        }
+        bridgeWindow?.setFrame(frame, display: true)
     }
 
     func setNotchEnabled(_ enabled: Bool) {
@@ -966,6 +1020,73 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         let point = NSEvent.mouseLocation
         return [bridgeWindow, window].compactMap { $0 }.contains {
             $0.isVisible && $0.frame.insetBy(dx: -4, dy: -4).contains(point)
+        }
+    }
+}
+
+/// What sits behind the open notch.
+enum NotchBackdrop: String, CaseIterable, Identifiable {
+    case black, tint, glass, picture
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .black: "Black"
+        case .tint: "Color"
+        case .glass: "Glass"
+        case .picture: "Picture"
+        }
+    }
+
+    private static var pictureURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appending(path: "CoreWidgets", directoryHint: .isDirectory).appending(path: "notch-picture.jpg")
+    }
+
+    /// Blurs the picture once, as it is saved, so text in the notch stays readable on any photo.
+    private static func soften(_ bitmap: NSBitmapImageRep) -> NSBitmapImageRep? {
+        guard let input = CIImage(bitmapImageRep: bitmap) else { return nil }
+        let blurred = input.clampedToExtent().applyingGaussianBlur(sigma: max(8, Double(bitmap.pixelsWide) / 90)).cropped(to: input.extent)
+        guard let image = CIContext().createCGImage(blurred, from: input.extent) else { return nil }
+        return NSBitmapImageRep(cgImage: image)
+    }
+
+    static func storedPicture() -> NSImage? { pictureURL.flatMap { NSImage(contentsOf: $0) } }
+
+    /// Scales the picture down to at most 1800 points wide and saves it as JPEG, so the original can move or go.
+    static func storePicture(from source: URL) -> NSImage? {
+        guard let url = pictureURL, let image = NSImage(contentsOf: source),
+              let rep = image.representations.first, rep.pixelsWide > 0, rep.pixelsHigh > 0 else { return nil }
+        let scale = min(1, 1800 / CGFloat(rep.pixelsWide))
+        let size = NSSize(width: CGFloat(rep.pixelsWide) * scale, height: CGFloat(rep.pixelsHigh) * scale)
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height),
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        image.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        guard let data = soften(bitmap)?.representation(using: .jpeg, properties: [.compressionFactor: 0.86]) else { return nil }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard (try? data.write(to: url, options: .atomic)) != nil else { return nil }
+        return NSImage(data: data)
+    }
+}
+
+/// The colors offered for a tinted notch, each a soft two-tone gradient.
+enum NotchTint: String, CaseIterable, Identifiable {
+    case violet, ocean, forest, ember, rose, gold
+    var id: Self { self }
+    var title: String { rawValue.capitalized }
+
+    var colors: [Color] {
+        switch self {
+        case .violet: [Color(.sRGB, red: 0.33, green: 0.2, blue: 0.78), Color(.sRGB, red: 0.75, green: 0.3, blue: 0.75)]
+        case .ocean: [Color(.sRGB, red: 0.05, green: 0.3, blue: 0.62), Color(.sRGB, red: 0.1, green: 0.62, blue: 0.78)]
+        case .forest: [Color(.sRGB, red: 0.05, green: 0.32, blue: 0.22), Color(.sRGB, red: 0.42, green: 0.48, blue: 0.16)]
+        case .ember: [Color(.sRGB, red: 0.7, green: 0.12, blue: 0.14), Color(.sRGB, red: 0.95, green: 0.45, blue: 0.2)]
+        case .rose: [Color(.sRGB, red: 0.62, green: 0.18, blue: 0.4), Color(.sRGB, red: 0.95, green: 0.55, blue: 0.6)]
+        case .gold: [Color(.sRGB, red: 0.45, green: 0.32, blue: 0.08), Color(.sRGB, red: 0.95, green: 0.75, blue: 0.25)]
         }
     }
 }

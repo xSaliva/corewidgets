@@ -14,14 +14,21 @@ enum CoreFinish: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
-    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup, reminders, weather, timer, assistant
+    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup, reminders, weather, timer, assistant, month, days
 
     static let instruments: [Self] = [.audio, .power, .network, .storage]
     /// CPU, GPU, Calendar and cache cleanup are part of CoreWidgets Pro.
     var needsPro: Bool { self == .cpu || self == .gpu || self == .calendar || self == .cleanup }
-    static let panelModules = instruments + [.music, .calendar, .reminders, .weather, .timer, .assistant, .cpu, .gpu]
+    static let panelModules = instruments + [.music, .calendar, .month, .days, .reminders, .weather, .timer, .assistant, .cpu, .gpu]
     var id: Self { self }
-    var title: String { self == .cpu || self == .gpu ? rawValue.uppercased() : self == .assistant ? "Ask Claude" : rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .cpu, .gpu: rawValue.uppercased()
+        case .assistant: "Ask Claude"
+        case .days: "Days Left"
+        default: rawValue.capitalized
+        }
+    }
     var panelTitle: String { self == .audio ? "Sound" : title }
     var link: URL { URL(string: "ckesid-core://open/\(rawValue)")! }
 
@@ -47,6 +54,8 @@ enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
         case .weather: "cloud.sun"
         case .timer: "timer"
         case .assistant: "sparkles"
+        case .month: "calendar.badge.clock"
+        case .days: "circle.grid.3x3.fill"
         }
     }
 }
@@ -155,7 +164,7 @@ struct NotchPresets: Codable, Equatable, Sendable {
 }
 
 struct OverviewLayout: Equatable, Sendable {
-    static let choices = Module.allCases.filter { ![.overview, .reminders, .timer, .assistant].contains($0) }
+    static let choices = Module.allCases.filter { ![.overview, .reminders, .timer, .assistant, .month, .days].contains($0) }
     static let slotCount = 4
 
     private(set) var modules: [Module]
@@ -324,7 +333,7 @@ struct CoreSnapshot: Codable, Equatable, Sendable {
         case .music: music ?? Self.awaitingSetup
         case .calendar: calendar ?? Self.awaitingSetup
         case .weather: weather ?? Self.awaitingSetup
-        case .cpu, .gpu, .cleanup, .reminders, .timer, .assistant: Self.awaitingSetup
+        case .cpu, .gpu, .cleanup, .reminders, .timer, .assistant, .month, .days: Self.awaitingSetup
         case .overview: .init(value: "CORE", detail: "Overview", fraction: nil, notes: [])
         }
     }
@@ -472,4 +481,43 @@ struct CoreError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
+}
+
+/// A month laid out in weeks, starting on the user's first weekday. Days outside the month are nil.
+struct MonthGrid: Equatable {
+    let month: Date
+    let weeks: [[Date?]]
+    let weekdaySymbols: [String]
+
+    init(containing date: Date, calendar: Calendar = .current) {
+        let start = calendar.dateInterval(of: .month, for: date)?.start ?? calendar.startOfDay(for: date)
+        month = start
+        let days = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
+        let lead = (calendar.component(.weekday, from: start) - calendar.firstWeekday + 7) % 7
+        var cells: [Date?] = Array(repeating: nil, count: lead)
+        for offset in 0..<days { cells.append(calendar.date(byAdding: .day, value: offset, to: start)) }
+        while cells.count % 7 != 0 { cells.append(nil) }
+        weeks = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<$0 + 7]) }
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        weekdaySymbols = (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+    }
+}
+
+/// How far through the month and the year a day is.
+struct DaysProgress: Equatable {
+    let dayOfMonth: Int
+    let daysInMonth: Int
+    let dayOfYear: Int
+    let daysInYear: Int
+
+    init(on date: Date, calendar: Calendar = .current) {
+        dayOfMonth = calendar.component(.day, from: date)
+        daysInMonth = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
+        dayOfYear = calendar.ordinality(of: .day, in: .year, for: date) ?? 1
+        daysInYear = calendar.range(of: .day, in: .year, for: date)?.count ?? 365
+    }
+
+    /// Days after today, so the last day of the month has 0 left.
+    var monthLeft: Int { daysInMonth - dayOfMonth }
+    var yearFraction: Double { Double(dayOfYear) / Double(daysInYear) }
 }

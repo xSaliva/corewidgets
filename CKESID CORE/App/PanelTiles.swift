@@ -583,3 +583,102 @@ struct FocusDeskButton: View {
         }
     }
 }
+
+/// The whole month at a glance, today marked. Needs no calendar access.
+struct MonthTile: View {
+    var compact = true
+    var dense = false
+    @Environment(\.coreFinish) private var finish
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let grid = MonthGrid(containing: context.date)
+            let cell: CGFloat = compact ? (dense ? 15 : 19) : 34
+            VStack(alignment: .leading, spacing: compact ? 3 : 8) {
+                Text(grid.month, format: .dateTime.month(.wide).year())
+                    .font(.system(size: compact ? 11 : 18, weight: .semibold)).lineLimit(1)
+                    .foregroundStyle(Finish.secondary)
+                Grid(horizontalSpacing: compact ? 1 : 6, verticalSpacing: compact ? 1 : 6) {
+                    GridRow {
+                        ForEach(Array(grid.weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
+                            Text(symbol).font(.system(size: compact ? 8 : 12, weight: .medium))
+                                .foregroundStyle(Finish.secondary).frame(width: cell)
+                        }
+                    }
+                    ForEach(Array(grid.weeks.enumerated()), id: \.offset) { _, week in
+                        GridRow {
+                            ForEach(Array(week.enumerated()), id: \.offset) { _, day in
+                                dayCell(day, today: context.date, size: cell)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(context.date.formatted(date: .complete, time: .omitted))
+        }
+        .accessibilityIdentifier("month-tile-content")
+    }
+
+    @ViewBuilder
+    private func dayCell(_ day: Date?, today: Date, size: CGFloat) -> some View {
+        if let day {
+            let isToday = Calendar.current.isDate(day, inSameDayAs: today)
+            let past = day < Calendar.current.startOfDay(for: today)
+            Text(day, format: .dateTime.day())
+                .font(.system(size: compact ? (dense ? 8.5 : 10) : 15, weight: isToday ? .bold : .medium)).monospacedDigit()
+                .foregroundStyle(isToday ? finish.activeInk : past ? Finish.secondary.opacity(0.75) : Finish.text)
+                .frame(width: size, height: size * (compact ? 0.82 : 0.9))
+                .background { if isToday { Circle().fill(finish.activeFill).frame(width: size * 0.92, height: size * 0.92) } }
+        } else {
+            Color.clear.frame(width: size, height: size * (compact ? 0.82 : 0.9))
+        }
+    }
+}
+
+/// A dot for every day of the month: the days gone are lit, the rest wait. With the year's progress below.
+struct DaysLeftTile: View {
+    var compact = true
+    var dense = false
+    @Environment(\.coreFinish) private var finish
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let days = DaysProgress(on: context.date)
+            let dot: CGFloat = compact ? (dense ? 13 : 15) : 22
+            let columns = Array(repeating: GridItem(.fixed(dot), spacing: compact ? 6 : 9), count: 7)
+            VStack(alignment: .leading, spacing: compact ? 6 : 14) {
+                LazyVGrid(columns: columns, alignment: .center, spacing: compact ? 5 : 9) {
+                    ForEach(1...days.daysInMonth, id: \.self) { day in
+                        Circle()
+                            .fill(day < days.dayOfMonth ? Finish.text : day == days.dayOfMonth ? finish.activeFill : Finish.secondary.opacity(0.28))
+                            .frame(width: dot, height: dot)
+                    }
+                }
+                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(context.date, format: .dateTime.month(.wide))
+                    Spacer(minLength: 4)
+                    Text(days.monthLeft == 1 ? "1 day left" : "\(days.monthLeft) days left").monospacedDigit()
+                }
+                .font(.system(size: compact ? 10 : 15, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Finish.secondary).lineLimit(1)
+                if !dense {
+                    Capsule().fill(Finish.secondary.opacity(0.25)).frame(height: compact ? 3 : 5)
+                        .overlay(alignment: .leading) {
+                            GeometryReader { proxy in
+                                Capsule().fill(finish.activeFill).frame(width: proxy.size.width * days.yearFraction)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    Text("\(Int((days.yearFraction * 100).rounded()))% of \(context.date.formatted(.dateTime.year()))")
+                        .font(.system(size: compact ? 9 : 13)).foregroundStyle(Finish.secondary)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(days.monthLeft) days left this month, \(Int((days.yearFraction * 100).rounded())) percent of the year")
+        }
+        .accessibilityIdentifier("days-tile-content")
+    }
+}

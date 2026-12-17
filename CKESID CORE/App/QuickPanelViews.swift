@@ -69,13 +69,38 @@ struct NotchBridge: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let top = controller.notch?.bridge.height ?? 32
+        let dropped = controller.glance?.drops == true
+        let radius: CGFloat = controller.expanded ? 0 : dropped ? 22 : 9
+        VStack(spacing: 0) {
+            row.frame(height: top)
+            if let glance = controller.glance, glance.drops {
+                NotchIsland(glance: glance, finish: controller.finish)
+                    .frame(height: QuickPanelController.dropHeight)
+                    .contentShape(Rectangle())
+                    .onTapGesture { controller.toggleFromNotch() }
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .id(glance.islandKey)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.78), value: dropped)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(controller.expanded ? "Toggle CoreWidgets Notch" : "Open CoreWidgets Notch")
+        .accessibilityValue(controller.glance?.title ?? (controller.liveTimer != nil ? "Timer running" : ""))
+        .accessibilityIdentifier("core-notch-control")
+    }
+
+    @ViewBuilder private var row: some View {
         let shoulder = controller.notch?.shoulderWidth ?? 24
-        let radius: CGFloat = controller.expanded ? 0 : 9
         Button {
             controller.toggleFromNotch()
         } label: {
             HStack(spacing: 0) {
-                if let glance = controller.glance {
+                if let glance = controller.glance, !glance.drops {
                     HStack(spacing: 5) {
                         switch glance {
                         case let .track(_, bytes):
@@ -87,6 +112,7 @@ struct NotchBridge: View {
                         case .brightness: Image(systemName: "sun.max.fill")
                         case let .sound(_, muted):
                             Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        case let .activity(activity): Image(systemName: activity.symbol)
                         }
                         Text(glance.title).lineLimit(1).truncationMode(.tail)
                     }
@@ -134,13 +160,134 @@ struct NotchBridge: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .foregroundStyle(.white)
-            .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: radius, bottomTrailingRadius: radius))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(controller.expanded ? "Toggle CoreWidgets Notch" : "Open CoreWidgets Notch")
-        .accessibilityValue(controller.glance?.title ?? (controller.liveTimer != nil ? "Timer running" : ""))
-        .accessibilityIdentifier("core-notch-control")
+    }
+}
+
+
+/// The island that drops below the closed notch: volume and brightness as a segmented bar, other moments as an icon,
+/// two lines and a gauge.
+struct NotchIsland: View {
+    let glance: QuickPanelController.Glance
+    let finish: CoreFinish
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = false
+
+    var body: some View {
+        HStack(spacing: 11) {
+            switch glance {
+            case let .sound(level, muted):
+                levelRow(symbol: muted ? "speaker.slash.fill" : (level ?? 0) < 34 ? "speaker.wave.1.fill" : "speaker.wave.3.fill",
+                         level: muted ? 0 : level ?? 0, label: muted ? "Muted" : "\(level ?? 0)")
+            case let .brightness(level):
+                levelRow(symbol: level < 40 ? "sun.min.fill" : "sun.max.fill", level: level, label: "\(level)")
+            case let .activity(activity):
+                Image(systemName: activity.symbol)
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(activity.tone == .plain || activity.gauge.isRing ? Color.white : color(activity.tone))
+                    .frame(width: 30)
+                    .symbolEffect(.bounce, value: reduceMotion ? false : shown)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(activity.title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    if !activity.detail.isEmpty {
+                        Text(activity.detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.62)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                gauge(activity)
+            case .track, .notice:
+                EmptyView()
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { shown = true }
+    }
+
+    private func levelRow(symbol: String, level: Int, label: String) -> some View {
+        let segments = 16
+        let lit = Int((Double(level) / 100 * Double(segments)).rounded())
+        return Group {
+            Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).frame(width: 26)
+                .contentTransition(.symbolEffect(.replace))
+            HStack(spacing: 3) {
+                ForEach(0..<segments, id: \.self) { index in
+                    Capsule().fill(index < lit ? Color.white : Color.white.opacity(0.16)).frame(height: 4)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: lit)
+            Text(label).font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                .frame(minWidth: 30, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private func gauge(_ activity: NotchActivity) -> some View {
+        switch activity.gauge {
+        case .none:
+            EmptyView()
+        case let .ring(level):
+            let tint = color(activity.tone)
+            ZStack {
+                Circle().stroke(tint.opacity(0.22), lineWidth: 3.5)
+                Circle().trim(from: 0, to: shown ? CGFloat(level) / 100 : 0)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.15), value: shown)
+                Text("\(level)").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit().foregroundStyle(tint)
+            }
+            .frame(width: 32, height: 32)
+        case let .battery(level, charging):
+            let tint = color(activity.tone)
+            HStack(spacing: 1.5) {
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 5).strokeBorder(tint.opacity(0.55), lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: 3).fill(tint)
+                        .frame(width: max(3, 32 * CGFloat(shown ? level : 0) / 100))
+                        .padding(3)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.7).delay(0.1), value: shown)
+                    if charging {
+                        Image(systemName: "bolt.fill").font(.system(size: 10, weight: .bold)).foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .shadow(color: tint, radius: 1)
+                    }
+                }
+                .frame(width: 40, height: 20)
+                Capsule().fill(tint.opacity(0.55)).frame(width: 2.5, height: 7)
+            }
+            .shadow(color: charging ? tint.opacity(shown ? 0.55 : 0) : .clear, radius: 8)
+            .animation(reduceMotion || !charging ? nil : .easeInOut(duration: 1).repeatForever(autoreverses: true), value: shown)
+        }
+    }
+
+    private func color(_ tone: NotchActivity.Tone) -> Color {
+        switch tone {
+        case .plain: .white
+        case .signal: finish.signal
+        case .good: Color(.sRGB, red: 0.27, green: 0.86, blue: 0.45)
+        case .warning: Color(.sRGB, red: 1, green: 0.66, blue: 0.2)
+        case .critical: Color(.sRGB, red: 1, green: 0.32, blue: 0.3)
+        }
+    }
+}
+
+extension NotchActivity.Gauge {
+    var isRing: Bool { if case .ring = self { true } else { false } }
+}
+
+extension QuickPanelController.Glance {
+    /// A new island for a new kind of moment; the same kind (volume steps) keeps its island and only moves the bar.
+    var islandKey: String {
+        switch self {
+        case .sound: "sound"
+        case .brightness: "brightness"
+        case let .activity(activity): activity.symbol + activity.title
+        case .track, .notice: title
+        }
     }
 }
 
@@ -179,6 +326,7 @@ struct QuickPanelSurface: View {
     @FocusState private var nameFocused: Bool
     private var attached: Bool { controller.notch != nil }
     private var compactStrip: Bool { controller.layout.usesCompactStrip }
+    private var customBackdrop: Bool { controller.backdrop != .black }
     private var graphite: Bool { controller.showsMusicAndSound }
     private var panelTitle: String {
         if controller.showingPocket { return "Pocket" }
@@ -193,24 +341,31 @@ struct QuickPanelSurface: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 let shape = RoundedRectangle(cornerRadius: attached ? 18 : 22)
-                if graphite {
+                if customBackdrop {
+                    EmptyView()
+                } else if graphite {
                     GraphitePanelSurface(radius: attached ? 18 : 22)
                 } else {
                     shape.fill(Finish.surface)
                 }
             }
             .overlay {
-                if !graphite && !attached {
+                if !graphite && !attached && !customBackdrop {
                     RoundedRectangle(cornerRadius: 22).strokeBorder(Finish.line)
                 }
             }
             .padding(attached ? 3 : 0)
             .background {
-                if attached { RoundedRectangle(cornerRadius: 22).fill(.black) }
+                if customBackdrop {
+                    NotchBackdropLayer(backdrop: controller.backdrop, tint: controller.backdropTint, picture: controller.backdropPicture)
+                        .clipShape(RoundedRectangle(cornerRadius: 22))
+                } else if attached {
+                    RoundedRectangle(cornerRadius: 22).fill(.black)
+                }
             }
             .foregroundStyle(Finish.text)
             .environment(\.coreFinish, model.finish)
-            .environment(\.colorScheme, controller.panelAppearance.scheme ?? inheritedScheme)
+            .environment(\.colorScheme, customBackdrop ? .dark : controller.panelAppearance.scheme ?? inheritedScheme)
             .onChange(of: model.appearance) { _, _ in controller.applyPanelAppearance() }
             .scaleEffect(x: controller.expanded ? 1 : 0.985,
                          y: controller.expanded ? 1 : 0.91, anchor: .top)
@@ -510,8 +665,8 @@ struct QuickPanelSurface: View {
         }
         .padding(compactStrip ? 9 : 11)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .background(Finish.base, in: RoundedRectangle(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Finish.line) }
+        .background(customBackdrop ? AnyShapeStyle(Color.black.opacity(0.34)) : AnyShapeStyle(Finish.base), in: RoundedRectangle(cornerRadius: 12))
+        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(customBackdrop ? Color.white.opacity(0.1) : Finish.line) }
     }
 
     @ViewBuilder
@@ -538,6 +693,8 @@ struct QuickPanelSurface: View {
         case .timer: TimerTile(model: model, compact: true, dense: compactStrip, engage: controller.pinWhileInteracting)
         case .assistant: AssistantTile(assistant: model.assistant, compact: true, dense: compactStrip, engage: controller.pinWhileInteracting,
                                        expand: controller.openAssistant)
+        case .month: MonthTile(compact: true, dense: compactStrip)
+        case .days: DaysLeftTile(compact: true, dense: compactStrip)
         case .overview, .cleanup: EmptyView()
         }
     }
@@ -762,5 +919,42 @@ struct SoundControls: View {
         if let notice = model.audioNotice {
             Text(notice).font(.caption2).foregroundStyle(Finish.secondary).lineLimit(1)
         }
+    }
+}
+
+/// Draws the chosen notch background: a tinted gradient, Liquid Glass (frosted on older macOS) or the user's picture,
+/// darkened a little so white text stays readable.
+struct NotchBackdropLayer: View {
+    let backdrop: NotchBackdrop
+    let tint: NotchTint
+    let picture: NSImage?
+
+    var body: some View {
+        ZStack {
+            switch backdrop {
+            case .black:
+                Color.black
+            case .tint:
+                LinearGradient(colors: tint.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [.white.opacity(0.16), .clear], center: .topTrailing, startRadius: 0, endRadius: 420)
+                Color.black.opacity(0.18)
+            case .glass:
+                if #available(macOS 26.0, *) {
+                    Color.clear.glassEffect(.regular.tint(.black.opacity(0.25)), in: Rectangle())
+                } else {
+                    Rectangle().fill(.ultraThinMaterial)
+                    Color.black.opacity(0.28)
+                }
+            case .picture:
+                if let picture {
+                    Image(nsImage: picture).resizable().scaledToFill()
+                    LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                } else {
+                    Color.black
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

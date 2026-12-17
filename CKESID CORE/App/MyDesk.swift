@@ -340,6 +340,31 @@ struct MyDeskView: View {
                 Toggle(module.panelTitle, isOn: Binding(get: { panel.layout.modules.contains(module) }, set: { _ in change { panel.toggleModule(module) } }))
                     .toggleStyle(.checkbox)
             }
+            inspectorField("Background") {
+                Picker("Background", selection: Binding(get: { panel.backdrop }, set: { panel.setBackdrop($0) })) {
+                    ForEach(NotchBackdrop.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .accessibilityIdentifier("notch-backdrop")
+                if panel.backdrop == .tint {
+                    HStack(spacing: 8) {
+                        ForEach(NotchTint.allCases) { tint in
+                            Button { panel.setBackdropTint(tint) } label: {
+                                Circle().fill(LinearGradient(colors: tint.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 22, height: 22)
+                                    .overlay { Circle().strokeBorder(panel.backdropTint == tint ? Finish.text : .clear, lineWidth: 2).padding(-3) }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tint.title)
+                            .accessibilityAddTraits(panel.backdropTint == tint ? .isSelected : [])
+                        }
+                    }
+                } else if panel.backdrop == .picture {
+                    Button("Choose Picture…") { panel.choosePicture() }.buttonStyle(ControlButton())
+                } else if panel.backdrop == .glass {
+                    Text("Liquid Glass on macOS 26, frosted glass before it.").font(.caption).foregroundStyle(Finish.secondary)
+                }
+            }
             DisclosureGroup("More options", isExpanded: $advanced) {
                 VStack(alignment: .leading, spacing: 12) {
                     Toggle("Open on hover", isOn: Binding(get: { panel.opensOnHover }, set: { value in change { panel.setOpensOnHover(value) } }))

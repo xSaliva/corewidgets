@@ -52,6 +52,8 @@ struct Dashboard: View {
                             Panel { TimerTile(model: model, compact: false) }
                             FocusDesk(model: model)
                         case .assistant: Panel { AssistantTile(assistant: model.assistant, compact: false) }
+                        case .month: Panel { MonthTile(compact: false) }
+                        case .days: Panel { DaysLeftTile(compact: false) }
                         }
                         }
                     }

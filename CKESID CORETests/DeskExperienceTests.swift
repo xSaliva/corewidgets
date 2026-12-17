@@ -270,3 +270,58 @@ final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     override func removeObject(forKey defaultName: String) { set(nil, forKey: defaultName) }
     override func dictionaryRepresentation() -> [String: Any] { lock.lock(); defer { lock.unlock() }; return values }
 }
+
+final class NotchLookTests: XCTestCase {
+    private func calendar(firstWeekday: Int) -> Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Europe/Athens")!
+        calendar.firstWeekday = firstWeekday
+        return calendar
+    }
+
+    func testMonthGridStartsOnTheUsersFirstWeekday() {
+        let monday = calendar(firstWeekday: 2)
+        let day = monday.date(from: DateComponents(year: 2026, month: 12, day: 17))!
+        let grid = MonthGrid(containing: day, calendar: monday)
+        // 1 December 2026 is a Tuesday: one empty cell before it when weeks start on Monday.
+        XCTAssertNil(grid.weeks[0][0])
+        XCTAssertEqual(grid.weeks[0][1].map { monday.component(.day, from: $0) }, 1)
+        XCTAssertEqual(grid.weeks.flatMap { $0 }.compactMap { $0 }.count, 31)
+        XCTAssertTrue(grid.weeks.allSatisfy { $0.count == 7 })
+        XCTAssertEqual(grid.weekdaySymbols.count, 7)
+
+        let sunday = calendar(firstWeekday: 1)
+        XCTAssertEqual(MonthGrid(containing: day, calendar: sunday).weeks[0][2].map { sunday.component(.day, from: $0) }, 1)
+    }
+
+    func testDaysLeftCountsTheDaysAfterToday() {
+        let cal = calendar(firstWeekday: 2)
+        let last = DaysProgress(on: cal.date(from: DateComponents(year: 2026, month: 12, day: 31))!, calendar: cal)
+        XCTAssertEqual(last.monthLeft, 0)
+        XCTAssertEqual(last.dayOfYear, 365)
+        XCTAssertEqual(last.yearFraction, 1, accuracy: 0.0001)
+        let leap = DaysProgress(on: cal.date(from: DateComponents(year: 2028, month: 2, day: 10))!, calendar: cal)
+        XCTAssertEqual(leap.daysInMonth, 29)
+        XCTAssertEqual(leap.monthLeft, 19)
+        XCTAssertEqual(leap.daysInYear, 366)
+    }
+
+    func testBatteryMomentsBecomeIslands() {
+        let charging = BatteryNotice.activity(from: ("On battery", 50), to: ("Charging", 50))
+        XCTAssertEqual(charging?.title, "Charging")
+        XCTAssertEqual(charging?.gauge, NotchActivity.Gauge.battery(50, charging: true))
+        XCTAssertEqual(charging?.tone, NotchActivity.Tone.good)
+        let low = BatteryNotice.activity(from: ("On battery", 11), to: ("On battery", 10))
+        XCTAssertEqual(low?.title, "Low battery")
+        XCTAssertEqual(low?.tone, NotchActivity.Tone.critical)
+        XCTAssertNil(BatteryNotice.activity(from: ("On battery", 60), to: ("On battery", 59)))
+        XCTAssertEqual(NotchActivity.tone(forCharge: 20), NotchActivity.Tone.warning)
+    }
+
+    func testNewTilesCanGoInTheNotchButNotTheOverview() {
+        XCTAssertTrue(Module.panelModules.contains(.month))
+        XCTAssertTrue(Module.panelModules.contains(.days))
+        XCTAssertFalse(OverviewLayout.choices.contains(.month))
+        XCTAssertEqual(Module.days.title, "Days Left")
+    }
+}

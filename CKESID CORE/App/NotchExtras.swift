@@ -154,7 +154,7 @@ final class HeadphonesWatcher: NSObject {
     private(set) var enabled = UserDefaults.standard.bool(forKey: key)
     /// Last battery seen for each device name, lowest side for earbuds.
     private(set) var batteries: [String: Int] = [:]
-    @ObservationIgnored var onNotice: ((String, String) -> Void)?
+    @ObservationIgnored var onNotice: ((NotchActivity) -> Void)?
     @ObservationIgnored private var connectNote: IOBluetoothUserNotification?
     @ObservationIgnored private var disconnectNotes: [String: IOBluetoothUserNotification] = [:]
     @ObservationIgnored private var quietUntil = Date.distantPast
@@ -190,7 +190,7 @@ final class HeadphonesWatcher: NSObject {
             let id = device.addressString ?? ""
             disconnectNotes[id]?.unregister(); disconnectNotes[id] = nil
             guard Self.isAudio(device), let name = device.name else { return }
-            onNotice?(Self.symbol(for: name, connected: false), "\(name) disconnected")
+            onNotice?(NotchActivity(symbol: Self.symbol(for: name, connected: false), title: name, detail: "Disconnected"))
         }
     }
 
@@ -202,13 +202,17 @@ final class HeadphonesWatcher: NSObject {
         }
         if let level = Self.battery(of: device) { batteries[name] = level }
         guard Date() >= quietUntil else { return }
-        onNotice?(Self.symbol(for: name, connected: true), "\(name) connected")
+        let known = batteries[name]
+        onNotice?(NotchActivity(symbol: Self.symbol(for: name, connected: true), title: name, detail: "Connected",
+                                gauge: known.map { .ring($0) } ?? .none, tone: known.map(NotchActivity.tone(forCharge:)) ?? .plain))
         // Earbuds report their charge a moment after they connect.
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(3.2))
             guard let self, device.isConnected(), let level = Self.battery(of: device) else { return }
             batteries[name] = level
-            onNotice?(Self.symbol(for: name, connected: true), "\(name) · \(level)%")
+            guard level != known else { return }
+            onNotice?(NotchActivity(symbol: Self.symbol(for: name, connected: true), title: name, detail: "Connected",
+                                    gauge: .ring(level), tone: NotchActivity.tone(forCharge: level)))
         }
     }
 

@@ -78,7 +78,7 @@ struct InstrumentDialFace: View {
     private var showsScale: Bool {
         switch module {
         case .audio, .power, .storage, .cpu, .gpu: true
-        case .overview, .network, .music, .calendar, .cleanup, .reminders, .weather, .timer, .assistant: false
+        case .overview, .network, .music, .calendar, .cleanup, .reminders, .weather, .timer, .assistant, .month, .days: false
         }
     }
 

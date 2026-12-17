@@ -9,7 +9,7 @@ final class PowerWatcher {
     static let shared = PowerWatcher()
     private var source: CFRunLoopSource?
     /// A short note for the notch: symbol and text.
-    var onNotice: ((String, String) -> Void)?
+    var onNotice: ((NotchActivity) -> Void)?
     private var noticed: (state: String?, percent: Int?) = (nil, nil)
     private var lastState: String?
     private var lastPercent: Int?
@@ -34,7 +34,7 @@ final class PowerWatcher {
     private func changed() {
         let battery = PowerHardware.read()
         let reading = (battery?.state, battery?.percent)
-        if let note = BatteryNotice.notice(from: noticed, to: reading) { onNotice?(note.0, note.1) }
+        if let note = BatteryNotice.activity(from: noticed, to: reading) { onNotice?(note) }
         noticed = reading
         let stateChanged = battery?.state != lastState
         // Whole-percent changes are frequent; a five-point step or a source change is worth a widget refresh.

@@ -410,7 +410,41 @@ enum DownloadListing {
     }
 }
 
+/// A short-lived island under the notch: an icon, two lines and an optional gauge.
+struct NotchActivity: Equatable {
+    enum Tone: Equatable { case plain, signal, good, warning, critical }
+    enum Gauge: Equatable {
+        case none
+        /// A ring with the percentage inside, for headphone batteries.
+        case ring(Int)
+        /// A small battery, lit while charging.
+        case battery(Int, charging: Bool)
+    }
+
+    var symbol: String
+    var title: String
+    var detail: String
+    var gauge: Gauge = .none
+    var tone: Tone = .plain
+
+    static func tone(forCharge level: Int) -> Tone { level <= 10 ? .critical : level <= 20 ? .warning : .good }
+}
+
 enum BatteryNotice {
+    /// The same moments as `notice`, shaped for the island under the notch.
+    static func activity(from old: (state: String?, percent: Int?), to new: (state: String?, percent: Int?)) -> NotchActivity? {
+        guard let note = notice(from: old, to: new), let percent = new.percent else { return nil }
+        if note.0 == "bolt.fill" {
+            return NotchActivity(symbol: "bolt.fill", title: "Charging", detail: "\(percent)%", gauge: .battery(percent, charging: true), tone: .good)
+        }
+        if note.1.hasPrefix("Low") {
+            return NotchActivity(symbol: "battery.25percent", title: "Low battery", detail: "\(percent)% left · plug in soon",
+                                 gauge: .battery(percent, charging: false), tone: NotchActivity.tone(forCharge: percent))
+        }
+        return NotchActivity(symbol: "powerplug", title: "On battery", detail: "\(percent)%",
+                             gauge: .battery(percent, charging: false), tone: NotchActivity.tone(forCharge: percent))
+    }
+
     /// The charger going in or out, and a low battery at 20% and 10%.
     static func notice(from old: (state: String?, percent: Int?), to new: (state: String?, percent: Int?)) -> (String, String)? {
         guard let percent = new.percent else { return nil }

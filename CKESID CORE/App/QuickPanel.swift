@@ -198,6 +198,12 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
             self?.pet.updateFocus(session)
             self?.pet.updateFocusPhase(self?.model?.focusCycle.progress)
             self?.scheduleSmartLayoutReview()
+            self?.updateBridgeFrame()
+        }
+        model.focusCycle.onSegmentEnd = { [weak self] ended in
+            TimerAlert.ring()
+            let note = TimerAlert.notice(for: ended)
+            self?.presentGlance(.notice(note.0, note.1), lasting: 5)
         }
         if pet.enabled { pet.refreshPlayback?() }
         let services = model.services
@@ -414,13 +420,13 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
     func showBrightness(_ value: Double) { presentGlance(.brightness(Measures.percent(value))) }
     func showNotice(_ icon: String, _ text: String) { presentGlance(.notice(icon, text)) }
 
-    private func presentGlance(_ next: Glance) {
+    private func presentGlance(_ next: Glance, lasting seconds: Double = 2.6) {
         guard canShowGlance else { return }
         glanceTask?.cancel()
         glance = next
         updateBridgeFrame()
         glanceTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(2.6)) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             self?.clearGlance()
             self?.updateBridgeFrame()
         }
@@ -434,12 +440,18 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
 
     var finish: CoreFinish { model?.finish ?? .graphite }
 
+    /// A running timer stays on the closed notch: time on the left, progress on the right.
+    var liveTimer: FocusProgress? {
+        guard mode == .compact, showsGlances, let progress = model?.focusCycle.progress, progress.deadline != nil else { return nil }
+        return progress
+    }
+
     var glanceExtension: CGFloat {
-        guard glance != nil, let notch, let screen = anchorScreen else { return 0 }
+        guard glance != nil || liveTimer != nil, let notch, let screen = anchorScreen else { return 0 }
         return max(0, min(92, notch.bridge.minX - screen.frame.minX, screen.frame.maxX - notch.bridge.maxX))
     }
 
-    private func updateBridgeFrame() {
+    func updateBridgeFrame() {
         guard let notch else { return }
         bridgeWindow?.setFrame(notch.bridge.insetBy(dx: -glanceExtension, dy: 0), display: true)
     }
@@ -497,6 +509,23 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         show(near: buttonWindow.screen ?? NSScreen.main, centeredAt: anchor)
     }
 
+    @objc private func showAssistant() { openAssistant() }
+    @objc private func toggleMirror() { toggleCameraMirror() }
+
+    /// The Ask Claude window, dropping out of the notch.
+    func openAssistant() {
+        guard let model else { return }
+        if expanded { close() }
+        let screen = anchorScreen ?? display.pinnedScreen(in: NSScreen.screens) ?? NSScreen.main
+        AssistantPanel.shared.show(assistant: model.assistant, finish: finish, notch: showsNotchTab ? notch?.bridge : nil, screen: screen)
+    }
+
+    func toggleCameraMirror() {
+        let screen = anchorScreen ?? display.pinnedScreen(in: NSScreen.screens) ?? NSScreen.main
+        let anchor = expanded ? window?.frame : notch?.bridge
+        CameraMirror.shared.toggle(below: anchor, on: screen)
+    }
+
     @objc private func editFromMenuBar() {
         editingLayout = true
         showFromMenuBar()
@@ -518,6 +547,8 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         if automaticLayoutsPaused { addMenuItem("Resume automatic layouts", action: #selector(resumeSmartFromMenu), to: menu) }
         menu.addItem(.separator())
         addMenuItem(expanded ? "Close Notch" : "Open Notch", action: #selector(toggleFromMenuBar), to: menu)
+        addMenuItem("Ask Claude", action: #selector(showAssistant), to: menu)
+        addMenuItem("Camera Mirror", action: #selector(toggleMirror), to: menu).state = CameraMirror.shared.isOpen ? .on : .off
         addMenuItem("Launcher (⌥Space)", action: #selector(showLauncher), to: menu)
         addMenuItem("Clipboard History", action: #selector(showClipboard), to: menu)
         addMenuItem("Busy Apps", action: #selector(showBusyApps), to: menu)

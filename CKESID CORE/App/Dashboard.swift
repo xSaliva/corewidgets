@@ -46,6 +46,12 @@ struct Dashboard: View {
                             Panel { CalendarTile(services: model.services, compact: false) }
                         case .cpu, .gpu: performance
                         case .cleanup: CacheCleanupView(cleanup: model.cacheCleanup)
+                        case .weather: Panel { WeatherTile(weather: model.weather, compact: false) }
+                        case .reminders: Panel { RemindersTile(reminders: model.reminders, compact: false) }
+                        case .timer:
+                            Panel { TimerTile(model: model, compact: false) }
+                            FocusDesk(model: model)
+                        case .assistant: Panel { AssistantTile(assistant: model.assistant, compact: false) }
                         }
                         }
                     }

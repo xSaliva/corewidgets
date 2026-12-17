@@ -14,8 +14,9 @@ macOS 14 Sonoma or later, Apple silicon and Intel. No account, no ads, no tracki
 
 - **Notch:** the song that's playing, with artwork and controls, plus volume and brightness, right in the MacBook notch.
 - **Launcher (⌥ Space):** apps, files, quick sums, Shortcuts, a color picker and clipboard history.
-- **Desk:** live music players, widgets for sound, battery, storage, network, CPU, GPU and calendar, focus rounds and Pocket for files and links.
+- **Desk:** live music players, widgets for sound, battery, storage, network, CPU, GPU, calendar and weather, focus rounds and Pocket for files and links.
 - **Desk pet:** six pixel pets with names, moods and accessories that walk along your Dock.
+- **New in 3.0.3:** ask Claude from the notch (with your own Claude Code, no key), timers and Pomodoro with the countdown on the closed notch, weather for a city you choose, Reminders, headphone battery notices, a camera mirror and AirDrop from Pocket.
 
 Updates follow what users ask for. Ideas and bug reports are welcome in [Issues](../../issues).
 

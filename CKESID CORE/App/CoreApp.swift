@@ -140,6 +140,8 @@ final class CoreLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
         NotchControls.shared.install(model: model, panel: quickPanel)
         DownloadWatcher.shared.onFinish = { [weak quickPanel] name in quickPanel?.showNotice("arrow.down.circle.fill", name) }
         DownloadWatcher.shared.start()
+        HeadphonesWatcher.shared.onNotice = { [weak quickPanel] symbol, text in quickPanel?.showNotice(symbol, text) }
+        HeadphonesWatcher.shared.start()
         AppUpdater.shared.onFound = { [weak quickPanel] version in quickPanel?.showNotice("arrow.down.app.fill", "CoreWidgets \(version) is ready") }
         AppUpdater.shared.start()
         // A widget can also launch the app in the background.

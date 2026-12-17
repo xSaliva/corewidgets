@@ -27,6 +27,9 @@ final class CoreModel: NSObject {
     let storageHistory = StorageHistoryController()
     let deskSessions = DeskSessions()
     let focusCycle = FocusCycleController()
+    let weather = WeatherService()
+    let reminders = RemindersService()
+    let assistant = AssistantService()
     var dashboardSheet: DashboardSheet?
     var deskPage: DeskPage = .desk
     var module: Module = .overview
@@ -277,6 +280,8 @@ final class CoreModel: NSObject {
 
     func refresh() async {
         services.refresh()
+        weather.refreshIfNeeded()
+        reminders.refreshIfNeeded()
         readAudio(reloadDevices: true)
         let sampledRoute = route
         let readings = await Task.detached(priority: .utility) {
@@ -531,6 +536,14 @@ final class CoreModel: NSObject {
         case .cleanup:
             return .init(value: cacheCleanup.status?.bytes.map(Measures.bytes) ?? "—",
                          detail: "Browser & App Cache", fraction: nil, notes: [])
+        case .weather:
+            return weather.reading ?? .init(value: "—", detail: "Choose a city", fraction: nil, notes: [])
+        case .reminders:
+            return reminders.reading
+        case .timer:
+            return focusCycle.reading
+        case .assistant:
+            return .init(value: "Ask", detail: "Claude", fraction: nil, notes: [])
         case .overview:
             return .init(value: "CORE", detail: "Overview", fraction: nil, notes: [])
         }
@@ -550,12 +563,12 @@ final class CoreModel: NSObject {
                                     music: services.musicReading, musicPlaying: services.musicPlaying,
                                     musicPosition: services.musicPosition, musicArtwork: services.musicArtwork,
                                     calendar: services.calendarReading,
-                                    calendarDay: services.todayDate)
+                                    calendarDay: services.todayDate, weather: weather.reading)
         let changed = lastPublished.map {
             $0.audio != snapshot.audio || $0.power != snapshot.power ||
             $0.network != snapshot.network || $0.storage != snapshot.storage || $0.appearance != snapshot.appearance || $0.finish != snapshot.finish ||
             $0.music != snapshot.music || $0.musicPlaying != snapshot.musicPlaying ||
-            $0.calendar != snapshot.calendar || $0.calendarDay != snapshot.calendarDay
+            $0.calendar != snapshot.calendar || $0.calendarDay != snapshot.calendarDay || $0.weather != snapshot.weather
         } ?? true
         let shouldWrite = changed || forceReload || forceWrite || (widgetSaved.map { now.timeIntervalSince($0) >= 60 } ?? true)
         guard shouldWrite else { return }

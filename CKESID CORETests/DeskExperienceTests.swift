@@ -100,6 +100,46 @@ final class DeskExperienceTests: XCTestCase {
         XCTAssertEqual(restored.journal.today(at: date).seconds, 10, accuracy: 0.001)
     }
 
+    @MainActor func testPlainTimerIsNotFocusAndReportsItsEndOnce() throws {
+        let (store, suite) = try defaults(); defer { discard(store, suite) }
+        var date = Date()
+        let focus = FocusCycleController(defaults: store, key: "focus", now: { date }, schedules: false)
+        var ended: [FocusProgress] = []
+        focus.onSegmentEnd = { ended.append($0) }
+        XCTAssertFalse(focus.startTimer(minutes: 0)); XCTAssertFalse(focus.startTimer(minutes: 181))
+        XCTAssertTrue(focus.startTimer(minutes: 2)); XCTAssertFalse(focus.startTimer(minutes: 5))
+        XCTAssertNil(focus.session, "a kitchen timer must not switch the desk into focus")
+        date.addTimeInterval(30)
+        XCTAssertEqual(try XCTUnwrap(focus.progress).fraction(at: date), 0.25, accuracy: 0.001)
+        date.addTimeInterval(90); focus.reconcile(); focus.reconcile()
+        XCTAssertNil(focus.progress)
+        XCTAssertEqual(ended.count, 1); XCTAssertTrue(ended[0].isTimer)
+        XCTAssertEqual(focus.journal.today(at: date).completed, 0)
+        XCTAssertEqual(focus.journal.today(at: date).seconds, 0, accuracy: 0.001)
+        let restored = FocusCycleController(defaults: store, key: "focus", now: { date }, schedules: false)
+        XCTAssertNil(restored.progress)
+    }
+
+    @MainActor func testSegmentEndIsNotAnnouncedAfterALongSleep() throws {
+        let (store, suite) = try defaults(); defer { discard(store, suite) }
+        var date = Date()
+        let focus = FocusCycleController(defaults: store, key: "focus", now: { date }, schedules: false)
+        var ended = 0
+        focus.onSegmentEnd = { _ in ended += 1 }
+        XCTAssertTrue(focus.startTimer(minutes: 1))
+        date.addTimeInterval(60 + 600); focus.reconcile()
+        XCTAssertNil(focus.progress); XCTAssertEqual(ended, 0)
+    }
+
+    func testNewModulesFitTheNotchButOnlyWeatherIsAnOverviewDial() {
+        for module in [Module.reminders, .weather, .timer, .assistant] {
+            XCTAssertTrue(Module.panelModules.contains(module)); XCTAssertFalse(module.needsPro)
+        }
+        XCTAssertTrue(OverviewLayout.choices.contains(.weather))
+        XCTAssertFalse(OverviewLayout.choices.contains(.timer)); XCTAssertFalse(OverviewLayout.choices.contains(.assistant))
+        XCTAssertEqual(Module.assistant.title, "Ask Claude")
+    }
+
     @MainActor func testFocusCyclesBreaksAndWaitingDoNotCountAsFocusOrStartUnaskedRounds() throws {
         let (store, suite) = try defaults(); defer { discard(store, suite) }
         var date = Date()

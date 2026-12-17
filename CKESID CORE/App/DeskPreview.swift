@@ -90,12 +90,18 @@ struct DeskPreview: View {
 
     private func notch(scale: CGFloat) -> some View {
         Button { choose(.notch) } label: {
-            HStack(spacing: 10) {
+            let width = max(150, 430 * scale)
+            // Room for the mark, the chevron and as many module icons as fit; the rest stay out of the drawing.
+            let fitting = max(1, min(4, Int((width - 70) / 17)))
+            HStack(spacing: 6) {
                 CKesidMark().fill(model.finish.signal).frame(width: 12, height: 12)
-                Spacer(minLength: 24)
-                ForEach(panel.layout.modules.prefix(4)) { module in Image(systemName: module.icon).font(.system(size: 10)) }
+                Spacer(minLength: 8)
+                ForEach(panel.layout.modules.prefix(fitting)) { module in
+                    Image(systemName: module.icon).font(.system(size: 9)).frame(width: 11)
+                }
                 Image(systemName: "chevron.down").font(.system(size: 7))
-            }.padding(.horizontal, 12).frame(width: max(150, 430 * scale), height: max(25, 47 * scale))
+            }.padding(.horizontal, 12).frame(width: width, height: max(25, 47 * scale))
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12))
                 .background(.black, in: UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12))
         }.buttonStyle(.plain).opacity(panel.showsNotchTab ? 1 : 0.45)
             .modifier(PreviewSelection(selected: selected == .notch, active: editing, signal: model.finish.signal))

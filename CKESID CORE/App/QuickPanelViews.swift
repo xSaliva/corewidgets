@@ -103,6 +103,26 @@ struct NotchBridge: View {
                         CKesidMark().fill(.white).frame(width: 13, height: 13)
                     }
                     .frame(width: shoulder + controller.glanceExtension)
+                } else if let timer = controller.liveTimer {
+                    HStack(spacing: 4) {
+                        Image(systemName: timer.isTimer ? "timer" : timer.stage == .rest ? "cup.and.saucer.fill" : "brain.head.profile")
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(FocusExperienceView.time(timer.seconds(at: context.date))).monospacedDigit().fixedSize()
+                        }.fixedSize()
+                    }
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 4).frame(width: shoulder + controller.glanceExtension)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 6) {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Capsule().fill(.white.opacity(0.22)).frame(width: 40, height: 3)
+                                .overlay(alignment: .leading) {
+                                    Capsule().fill(controller.finish.signal).frame(width: 40 * timer.fraction(at: context.date))
+                                }
+                        }
+                        CKesidMark().fill(.white).frame(width: 13, height: 13)
+                    }
+                    .frame(width: shoulder + controller.glanceExtension)
                 } else {
                     Image(systemName: controller.isPinned ? "pin.fill" : controller.expanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 7, weight: .semibold)).frame(width: shoulder)
@@ -119,7 +139,7 @@ struct NotchBridge: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(controller.expanded ? "Toggle CoreWidgets Notch" : "Open CoreWidgets Notch")
-        .accessibilityValue(controller.glance?.title ?? "")
+        .accessibilityValue(controller.glance?.title ?? (controller.liveTimer != nil ? "Timer running" : ""))
         .accessibilityIdentifier("core-notch-control")
     }
 }
@@ -255,7 +275,11 @@ struct QuickPanelSurface: View {
             CoreMark()
                 .scaleEffect(graphite ? 0.73 : 1)
                 .frame(width: graphite ? 23 : 30, height: graphite ? 23 : 30)
-            Text(panelTitle)
+            // The title steps aside when the buttons need the room, rather than being cut off.
+            ViewThatFits(in: .horizontal) {
+                Text(panelTitle).fixedSize()
+                Color.clear.frame(width: 0, height: 0)
+            }
                 .font(.system(size: graphite ? 13 : 15, weight: .semibold))
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -273,6 +297,16 @@ struct QuickPanelSurface: View {
             }
             if !controller.editingLayout && !controller.showingPocket && controller.presets.selectedID == "work" {
                 FocusDeskButton(model: model, engage: controller.pinWhileInteracting)
+            }
+            if !controller.editingLayout && !controller.showingPocket {
+                Button { controller.openAssistant() } label: { Image(systemName: "sparkles") }
+                    .buttonStyle(ControlButton(small: graphite)).accessibilityLabel("Ask Claude")
+                    .accessibilityIdentifier("notch-ask-claude").help("Ask Claude")
+                Button { controller.toggleCameraMirror() } label: {
+                    Image(systemName: CameraMirror.shared.isOpen ? "web.camera.fill" : "web.camera")
+                }
+                    .buttonStyle(ControlButton(small: graphite)).accessibilityLabel("Camera Mirror")
+                    .accessibilityIdentifier("notch-mirror").help("Camera Mirror: check how you look before a call")
             }
             if !controller.editingLayout {
                 Button { controller.togglePocket() } label: { Image(systemName: controller.showingPocket ? "arrow.left" : "tray") }
@@ -499,6 +533,11 @@ struct QuickPanelSurface: View {
                 Text(reading.detail).font(.caption).foregroundStyle(Finish.secondary)
                     .lineLimit(2).multilineTextAlignment(.center)
             }
+        case .weather: WeatherTile(weather: model.weather, compact: true, dense: compactStrip)
+        case .reminders: RemindersTile(reminders: model.reminders, compact: true, dense: compactStrip)
+        case .timer: TimerTile(model: model, compact: true, dense: compactStrip, engage: controller.pinWhileInteracting)
+        case .assistant: AssistantTile(assistant: model.assistant, compact: true, dense: compactStrip, engage: controller.pinWhileInteracting,
+                                       expand: controller.openAssistant)
         case .overview, .cleanup: EmptyView()
         }
     }

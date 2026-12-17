@@ -122,6 +122,12 @@ struct CoreSettings: View {
                 }
                 Toggle("Finished downloads", isOn: Binding(get: { DownloadWatcher.shared.enabled }, set: DownloadWatcher.shared.setEnabled))
                     .accessibilityIdentifier("settings-downloads")
+                Toggle("Headphones and battery", isOn: Binding(get: { HeadphonesWatcher.shared.enabled }, set: HeadphonesWatcher.shared.setEnabled))
+                    .accessibilityIdentifier("settings-headphones")
+                Text("Says when AirPods or other Bluetooth headphones connect, with their battery. macOS asks for Bluetooth access once.")
+                    .font(.caption).foregroundStyle(Finish.secondary)
+                Toggle("Sound when a timer ends", isOn: Binding(get: { TimerAlert.playsSound }, set: TimerAlert.setPlaysSound))
+                    .accessibilityIdentifier("settings-timer-sound")
             }
             Section("Startup") {
                 Toggle("Open at Login", isOn: Binding(

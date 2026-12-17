@@ -457,7 +457,7 @@ final class CoreTests: XCTestCase {
         presets.select("music")
         XCTAssertEqual(presets.layout.modules, [.music, .audio])
         presets.select("work")
-        XCTAssertEqual(presets.layout.modules, [.calendar, .cpu])
+        XCTAssertEqual(presets.layout.modules, [.calendar, .reminders, .cpu])
         presets.select("laptop")
         XCTAssertEqual(presets.layout.modules, [.power, .network])
         presets.select(nil)

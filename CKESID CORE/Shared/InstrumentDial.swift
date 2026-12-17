@@ -78,11 +78,12 @@ struct InstrumentDialFace: View {
     private var showsScale: Bool {
         switch module {
         case .audio, .power, .storage, .cpu, .gpu: true
-        case .overview, .network, .music, .calendar, .cleanup: false
+        case .overview, .network, .music, .calendar, .cleanup, .reminders, .weather, .timer, .assistant: false
         }
     }
 
     private var symbol: String {
+        if module == .weather, let symbol = reading.notes.first, !symbol.isEmpty { return symbol }
         guard module == .network else { return module.icon }
         if reading.value == "Offline" { return "wifi.slash" }
         return reading.detail.contains("Wi-Fi") ? "wifi" : "network"

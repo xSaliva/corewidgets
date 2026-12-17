@@ -23,11 +23,22 @@ struct FocusProgress: Codable, Equatable {
     var name: String?
     var keepAwake = false
     var single = false
+    /// A plain countdown from the notch Timer: not focus, so it leaves the journal, pet and layouts alone.
+    var timer: Bool? = nil
+    /// Length of a single run, for the progress bar. Cycles use the plan.
+    var total: TimeInterval? = nil
+
+    var isTimer: Bool { timer == true }
+    var length: TimeInterval {
+        if let total, total > 0 { return total }
+        return Double((stage == .rest ? plan.breakMinutes : plan.minutes) * 60)
+    }
+    func fraction(at date: Date) -> Double { length > 0 ? min(1, max(0, 1 - seconds(at: date) / length)) : 0 }
 
     var paused: Bool { deadline == nil && !waiting }
     func seconds(at date: Date) -> TimeInterval { max(0, deadline?.timeIntervalSince(date) ?? remaining) }
     var session: FocusSession? {
-        guard stage == .focus, let deadline, let start = segmentStart,
+        guard stage == .focus, !isTimer, let deadline, let start = segmentStart,
               var session = FocusSession(until: deadline, now: start) else { return nil }
         session.deskName = name; session.keepAwake = keepAwake
         return session
@@ -92,6 +103,8 @@ struct FocusJournal: Codable, Equatable {
     @ObservationIgnored private let schedules: Bool
     @ObservationIgnored private var deadlineTask: Task<Void, Never>?
     @ObservationIgnored var onChange: ((FocusSession?) -> Void)?
+    /// Called once when a run reaches its end while the Mac is awake, with the run that ended.
+    @ObservationIgnored var onSegmentEnd: ((FocusProgress) -> Void)?
     private var saved: Saved
     var plan: FocusPlan { saved.plan }
     var progress: FocusProgress? { saved.progress }
@@ -145,7 +158,17 @@ struct FocusJournal: Codable, Equatable {
         let date = now(), duration = end.timeIntervalSince(date)
         guard progress == nil, duration > 0, duration <= 93600 else { return false }
         saved.progress = .init(plan: FocusPlan(minutes: 25, breakMinutes: 5, rounds: 1), deadline: end,
-                               segmentStart: date, remaining: duration, name: name, keepAwake: keepAwake, single: true)
+                               segmentStart: date, remaining: duration, name: name, keepAwake: keepAwake, single: true,
+                               total: duration)
+        changed(); return true
+    }
+
+    /// A plain countdown, 1 to 180 minutes.
+    @discardableResult func startTimer(minutes: Int) -> Bool {
+        guard progress == nil, (1...180).contains(minutes) else { return false }
+        let date = now(), duration = Double(minutes * 60)
+        saved.progress = .init(plan: FocusPlan(minutes: minutes, breakMinutes: 5, rounds: 1), deadline: date.addingTimeInterval(duration),
+                               segmentStart: date, remaining: duration, name: "Timer", single: true, timer: true, total: duration)
         changed(); return true
     }
 
@@ -182,8 +205,9 @@ struct FocusJournal: Codable, Equatable {
         guard var value = saved.progress, let end = value.deadline, now() >= end else { return }
         let date = now()
         credit(&value, through: end)
+        if date.timeIntervalSince(end) <= 120 { onSegmentEnd?(value) }
         if value.stage == .focus {
-            saved.journal.complete(at: end.addingTimeInterval(-0.001))
+            if !value.isTimer { saved.journal.complete(at: end.addingTimeInterval(-0.001)) }
             if value.single || value.round >= value.plan.rounds { saved.progress = nil }
             else {
                 value.stage = .rest; value.remaining = Double(value.plan.breakMinutes * 60)
@@ -206,7 +230,7 @@ struct FocusJournal: Codable, Equatable {
     }
 
     private func credit(_ value: inout FocusProgress, through end: Date) {
-        guard value.stage == .focus, let start = value.segmentStart else { return }
+        guard value.stage == .focus, !value.isTimer, let start = value.segmentStart else { return }
         saved.journal.credit(from: start, to: end); value.segmentStart = end
     }
     private func changed() { persist(); schedule(); onChange?(session) }

@@ -331,6 +331,7 @@ enum CalendarKind: InstrumentKind { static let module = Module.calendar }
 enum CPUKind: InstrumentKind { static let module = Module.cpu }
 enum GPUKind: InstrumentKind { static let module = Module.gpu }
 enum CleanupKind: InstrumentKind { static let module = Module.cleanup }
+enum WeatherKind: InstrumentKind { static let module = Module.weather }
 
 struct InstrumentWidget<Kind: InstrumentKind>: Widget {
     private var module: Module { Kind.module }
@@ -342,6 +343,7 @@ struct InstrumentWidget<Kind: InstrumentKind>: Widget {
         case .music: "Control Music playback right from the desktop."
         case .cpu, .gpu: "See the latest usage reading and request a fresh sample."
         case .cleanup: "Scan your chosen browser or app cache, then review before cleaning."
+        case .weather: "The weather for the city you chose in CoreWidgets."
         default: "See your Mac’s current \(module.title.lowercased()) reading."
         }
         return StaticConfiguration(kind: "core.\(module.rawValue)", provider: InstrumentProvider(module: module)) { entry in
@@ -655,6 +657,7 @@ struct CoreWidgets: WidgetBundle {
         InstrumentWidget<CPUKind>()
         InstrumentWidget<GPUKind>()
         InstrumentWidget<CleanupKind>()
+        InstrumentWidget<WeatherKind>()
         ClockWidget()
     }
 }

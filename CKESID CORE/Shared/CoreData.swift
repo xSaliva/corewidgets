@@ -14,14 +14,14 @@ enum CoreFinish: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
-    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup
+    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup, reminders, weather, timer, assistant
 
     static let instruments: [Self] = [.audio, .power, .network, .storage]
     /// CPU, GPU, Calendar and cache cleanup are part of CoreWidgets Pro.
     var needsPro: Bool { self == .cpu || self == .gpu || self == .calendar || self == .cleanup }
-    static let panelModules = instruments + [.music, .calendar, .cpu, .gpu]
+    static let panelModules = instruments + [.music, .calendar, .reminders, .weather, .timer, .assistant, .cpu, .gpu]
     var id: Self { self }
-    var title: String { self == .cpu || self == .gpu ? rawValue.uppercased() : rawValue.capitalized }
+    var title: String { self == .cpu || self == .gpu ? rawValue.uppercased() : self == .assistant ? "Ask Claude" : rawValue.capitalized }
     var panelTitle: String { self == .audio ? "Sound" : title }
     var link: URL { URL(string: "ckesid-core://open/\(rawValue)")! }
 
@@ -43,6 +43,10 @@ enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
         case .cpu: "cpu"
         case .gpu: "square.3.layers.3d"
         case .cleanup: "trash"
+        case .reminders: "checklist"
+        case .weather: "cloud.sun"
+        case .timer: "timer"
+        case .assistant: "sparkles"
         }
     }
 }
@@ -79,7 +83,7 @@ struct NotchPreset: Codable, Equatable, Identifiable, Sendable {
 
     static let builtIn: [Self] = [
         .init(id: "music", name: "Music", modules: [.music, .audio]),
-        .init(id: "work", name: "Work", modules: [.calendar, .cpu]),
+        .init(id: "work", name: "Work", modules: [.calendar, .reminders, .cpu]),
         .init(id: "laptop", name: "Laptop", modules: [.power, .network])
     ]
 }
@@ -151,7 +155,7 @@ struct NotchPresets: Codable, Equatable, Sendable {
 }
 
 struct OverviewLayout: Equatable, Sendable {
-    static let choices = Module.allCases.filter { $0 != .overview }
+    static let choices = Module.allCases.filter { ![.overview, .reminders, .timer, .assistant].contains($0) }
     static let slotCount = 4
 
     private(set) var modules: [Module]
@@ -309,6 +313,7 @@ struct CoreSnapshot: Codable, Equatable, Sendable {
     var musicArtwork: Data? = nil
     var calendar: InstrumentReading? = nil
     var calendarDay: Date? = nil
+    var weather: InstrumentReading? = nil
 
     subscript(module: Module) -> InstrumentReading {
         switch module {
@@ -318,7 +323,8 @@ struct CoreSnapshot: Codable, Equatable, Sendable {
         case .storage: storage
         case .music: music ?? Self.awaitingSetup
         case .calendar: calendar ?? Self.awaitingSetup
-        case .cpu, .gpu, .cleanup: Self.awaitingSetup
+        case .weather: weather ?? Self.awaitingSetup
+        case .cpu, .gpu, .cleanup, .reminders, .timer, .assistant: Self.awaitingSetup
         case .overview: .init(value: "CORE", detail: "Overview", fraction: nil, notes: [])
         }
     }

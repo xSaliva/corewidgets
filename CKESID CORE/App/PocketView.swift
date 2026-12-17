@@ -37,6 +37,10 @@ struct PocketView: View {
             HStack {
                 Button("Add files…", action: pocket.chooseFiles).accessibilityIdentifier("pocket-add-files")
                 Button("Add link…") { addingLink = true }.accessibilityIdentifier("pocket-add-link")
+                if !pocket.entries.isEmpty {
+                    Button { airDrop(pocket.entries) } label: { Label("AirDrop", systemImage: "dot.radiowaves.up.forward") }
+                        .help("Send everything in Pocket with AirDrop").accessibilityIdentifier("pocket-airdrop-all")
+                }
                 Spacer()
                 Image(systemName: "lock").font(.system(size: 10)).foregroundStyle(Finish.secondary)
                 Text("On this Mac").font(.system(size: 10)).foregroundStyle(Finish.secondary)
@@ -60,6 +64,11 @@ struct PocketView: View {
         }
     }
 
+    private func airDrop(_ entries: [PocketEntry]) {
+        let urls = entries.compactMap { try? pocket.resolve($0) }
+        if !AirDropSender.shared.send(urls) { pocket.message = "AirDrop isn’t available. Turn on Wi-Fi and Bluetooth." }
+    }
+
     private func item(_ entry: PocketEntry) -> some View {
         HStack(spacing: 7) {
             HStack(spacing: 9) {
@@ -76,6 +85,7 @@ struct PocketView: View {
             Menu {
                 Button("Open") { pocket.open(entry) }
                 if entry.isFile { Button("Show in Finder") { pocket.open(entry, reveal: true) } }
+                Button("AirDrop…") { airDrop([entry]) }
                 Divider()
                 Button("Remove from Pocket") { pocket.remove(entry.id) }
             } label: { Image(systemName: "ellipsis").frame(width: 15) }

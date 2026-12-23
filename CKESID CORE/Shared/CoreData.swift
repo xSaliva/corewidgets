@@ -14,18 +14,19 @@ enum CoreFinish: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
-    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup, reminders, weather, timer, assistant, month, days
+    case overview, audio, power, network, storage, music, calendar, cpu, gpu, cleanup, reminders, weather, timer, assistant, month, days, ideas
 
     static let instruments: [Self] = [.audio, .power, .network, .storage]
     /// CPU, GPU, Calendar and cache cleanup are part of CoreWidgets Pro.
     var needsPro: Bool { self == .cpu || self == .gpu || self == .calendar || self == .cleanup }
-    static let panelModules = instruments + [.music, .calendar, .month, .days, .reminders, .weather, .timer, .assistant, .cpu, .gpu]
+    static let panelModules = instruments + [.music, .calendar, .month, .days, .reminders, .weather, .timer, .assistant, .cpu, .gpu, .ideas]
     var id: Self { self }
     var title: String {
         switch self {
         case .cpu, .gpu: rawValue.uppercased()
         case .assistant: "Ask Claude"
         case .days: "Days Left"
+        case .ideas: "What’s Next"
         default: rawValue.capitalized
         }
     }
@@ -56,6 +57,7 @@ enum Module: String, CaseIterable, Codable, Identifiable, Sendable {
         case .assistant: "sparkles"
         case .month: "calendar.badge.clock"
         case .days: "circle.grid.3x3.fill"
+        case .ideas: "hand.thumbsup"
         }
     }
 }
@@ -164,7 +166,7 @@ struct NotchPresets: Codable, Equatable, Sendable {
 }
 
 struct OverviewLayout: Equatable, Sendable {
-    static let choices = Module.allCases.filter { ![.overview, .reminders, .timer, .assistant, .month, .days].contains($0) }
+    static let choices = Module.allCases.filter { ![.overview, .reminders, .timer, .assistant, .month, .days, .ideas].contains($0) }
     static let slotCount = 4
 
     private(set) var modules: [Module]
@@ -333,7 +335,7 @@ struct CoreSnapshot: Codable, Equatable, Sendable {
         case .music: music ?? Self.awaitingSetup
         case .calendar: calendar ?? Self.awaitingSetup
         case .weather: weather ?? Self.awaitingSetup
-        case .cpu, .gpu, .cleanup, .reminders, .timer, .assistant, .month, .days: Self.awaitingSetup
+        case .cpu, .gpu, .cleanup, .reminders, .timer, .assistant, .month, .days, .ideas: Self.awaitingSetup
         case .overview: .init(value: "CORE", detail: "Overview", fraction: nil, notes: [])
         }
     }

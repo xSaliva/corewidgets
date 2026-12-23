@@ -16,7 +16,7 @@ struct CorePrivacyPolicy: View {
         ("On your Mac", "CoreWidgets runs locally. Sound levels, battery and system readings, focus sessions, Desk Pet choices and window layouts are processed on your Mac. Focus keeps seven days of local daily totals. Automatic layouts use your chosen focus, display, power and audio conditions. The dashboard, Live Music and widgets share local snapshots so each can show the latest available reading."),
         ("Optional permissions", "Calendar access reads event titles and times, and looks for a supported meeting link in the event URL, location or notes. Automation lets you control Apple Music or Spotify and, if you separately enable it, ask Finder to empty the Trash. You can change these permissions in System Settings → Privacy & Security."),
         ("Files and music", "The app reads folders you choose for storage and cache inspection. It remembers an authorized folder locally until you forget it. Pocket keeps up to 20 file references or links on this Mac, without copying file contents. Removing a Pocket item releases its reference and leaves the original file in place. Disk history keeps local capacity readings and totals for watched folders for up to eight days. Track information and a small artwork image can be stored locally for the player and widgets. A picture you choose for the notch background is copied, blurred and kept only on this Mac."),
-        ("Retention and contact", "CoreWidgets has no account, tracking SDK or advertising. Clipboard history is off until you turn it on, stays in memory and clears when you quit. If you turn on finished downloads, the app looks at file names and sizes in your Downloads folder. If you turn on volume and brightness keys, it handles only those keys; it does not read what you type. Starting the free trial or activating a code sends a one-way hash that identifies this Mac, and the code, to ckesid.gr. Checking for updates, which you can turn off in Settings, asks ckesid.gr for the latest version and sends nothing about you or your Mac’s contents. Spotify covers are loaded from Spotify. Preferences and snapshots stay in its local containers until replaced or removed. Emailing support sends the content you choose to Christos Kesidis through your mail provider. Support mail is kept only as needed to answer the request. For a privacy question or a request to delete support correspondence, write to c.kesid@icloud.com.")
+        ("Retention and contact", "CoreWidgets has no account, tracking SDK or advertising. Clipboard history is off until you turn it on, stays in memory and clears when you quit. If you turn on finished downloads, the app looks at file names and sizes in your Downloads folder. If you turn on volume and brightness keys, it handles only those keys; it does not read what you type. Starting the free trial or activating a code sends a one-way hash that identifies this Mac, and the code, to ckesid.gr. Checking for updates, which you can turn off in Settings, asks ckesid.gr for the latest version and sends nothing about you or your Mac’s contents. Opening What’s Next reads the current vote from ckesid.gr. If you vote, your choice and a random number made for that round are sent, so that each Mac counts once. If you write an idea, its text is sent and deleted after 12 months. Spotify covers are loaded from Spotify. Preferences and snapshots stay in its local containers until replaced or removed. Emailing support sends the content you choose to Christos Kesidis through your mail provider. Support mail is kept only as needed to answer the request. For a privacy question or a request to delete support correspondence, write to c.kesid@icloud.com.")
     ]
 
     var body: some View {
@@ -126,6 +126,20 @@ struct CoreSettings: View {
                     .accessibilityIdentifier("settings-headphones")
                 Text("Says when AirPods or other Bluetooth headphones connect, with their battery. macOS asks for Bluetooth access once.")
                     .font(.caption).foregroundStyle(Finish.secondary)
+                Toggle("Meeting countdown", isOn: Binding(get: { MeetingWatch.shared.enabled }, set: MeetingWatch.shared.setEnabled))
+                    .accessibilityIdentifier("settings-meetings")
+                Text("Counts down the last 10 minutes before a Zoom, Meet, Teams or Webex event, with a Join button. Uses the calendars on this Mac.")
+                    .font(.caption).foregroundStyle(Finish.secondary)
+                if MeetingWatch.shared.enabled {
+                    switch model.services.agendaAccess {
+                    case .ready: EmptyView()
+                    case .denied: LabeledContent("Calendar access is off") { Button("Open Settings") { model.services.openPrivacy("Calendars") } }
+                    case .needsConsent, .unavailable:
+                        LabeledContent("Calendar not connected") {
+                            Button("Allow Calendar Access", action: model.services.requestAgenda).disabled(model.services.agendaBusy)
+                        }
+                    }
+                }
                 Toggle("Sound when a timer ends", isOn: Binding(get: { TimerAlert.playsSound }, set: TimerAlert.setPlaysSound))
                     .accessibilityIdentifier("settings-timer-sound")
             }

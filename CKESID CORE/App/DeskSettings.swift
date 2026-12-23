@@ -37,7 +37,7 @@ struct PetSettings: View {
                         let pose: CompanionPose = pet.napping ? .rest : active ? .trick : .walk
                         let art = pet.skin == .custom ? pet.customImage : nil
                         let base = art ?? CompanionArtwork.sprite(pet.skin, step: active ? step : 0, pose: pose, monochrome: finish == .monochrome)
-                        let pixels = PetWearables.apply(pet.focusing ? .headphones : pet.accessory, to: base, skin: pet.skin, monochrome: finish == .monochrome)
+                        let pixels = PetWearables.apply(pet.focusing ? .headphones : pet.outfit, to: base, skin: pet.skin, monochrome: finish == .monochrome)
                         Image(decorative: pixels, scale: 1).interpolation(.none).resizable().scaledToFit()
                             .scaleEffect(x: 1, y: active && art != nil ? 1 - 0.06 * Double(step) : 1, anchor: .bottom)
                             .frame(width: 74, height: 74).offset(y: -5)
@@ -85,7 +85,11 @@ struct PetSettings: View {
                 }
                 Section("Wardrobe") {
                     PetWardrobePicker(pet: pet, monochrome: finish == .monochrome)
-                    Text("Graphite, silver and a little yellow. Your accessory follows every turn and pose.")
+                    Text("Your accessory follows every turn and pose.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Dress for the season", isOn: Binding(get: { pet.seasonal }, set: pet.setSeasonal))
+                        .accessibilityIdentifier("pet-seasonal")
+                    Text("A Santa hat until 6 January and sunglasses in summer, whenever no accessory is chosen.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Section("Focus buddy") {
@@ -223,7 +227,7 @@ private struct PetWardrobePicker: View {
     let monochrome: Bool
     @Environment(\.coreFinish) private var finish
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
             ForEach(PetWearable.allCases) { item in
                 Button { pet.setAccessory(item) } label: {
                     VStack(spacing: 7) {

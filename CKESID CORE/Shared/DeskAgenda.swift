@@ -43,3 +43,52 @@ struct AgendaEvent: Identifiable, Equatable, Sendable {
         return nil
     }
 }
+
+/// Which online meeting belongs on the closed notch, and when that answer next changes.
+enum MeetingSchedule {
+    static let lead: TimeInterval = 10 * 60
+    static let reminder: TimeInterval = 5 * 60
+    static let grace: TimeInterval = 5 * 60
+
+    /// Only events the user attends, with a time and a known meeting link.
+    static func joinable(_ events: [AgendaEvent]) -> [AgendaEvent] {
+        events.filter { $0.participates && !$0.isAllDay && $0.meetingURL != nil && $0.end > $0.start }
+    }
+
+    static func lastMoment(_ event: AgendaEvent) -> Date { min(event.end, event.start.addingTimeInterval(grace)) }
+
+    /// An event id includes its place in the day's list, so it can change; the link and the start do not.
+    static func key(_ event: AgendaEvent) -> String {
+        "\(event.start.timeIntervalSinceReferenceDate) \(event.meetingURL?.absoluteString ?? "")"
+    }
+
+    /// From ten minutes before the start until five minutes after it.
+    static func live(_ events: [AgendaEvent], at now: Date, joined: Set<String> = []) -> AgendaEvent? {
+        joinable(events)
+            .filter { $0.start.addingTimeInterval(-lead) <= now && now < lastMoment($0) && !joined.contains(key($0)) }
+            .min { $0.start < $1.start }
+    }
+
+    static func nextChange(_ events: [AgendaEvent], after now: Date) -> Date? {
+        joinable(events)
+            .flatMap { [$0.start.addingTimeInterval(-lead), $0.start.addingTimeInterval(-reminder), $0.start, lastMoment($0)] }
+            .filter { $0 > now }.min()
+    }
+
+    /// The meeting whose five-minute or starting-now moment fell between two looks at the clock.
+    /// A moment that passed while the Mac slept is not announced late.
+    static func announcement(_ events: [AgendaEvent], from last: Date, to now: Date, joined: Set<String> = []) -> (title: String, detail: String)? {
+        for event in joinable(events).sorted(by: { $0.start < $1.start }) where !joined.contains(key(event)) {
+            for (moment, words) in [(event.start, "Starting now"), (event.start.addingTimeInterval(-reminder), "Starts in 5 minutes")]
+            where last < moment && moment <= now && now.timeIntervalSince(moment) < 60 {
+                return (event.title, words)
+            }
+        }
+        return nil
+    }
+
+    static func countdown(to start: Date, at now: Date) -> String {
+        let left = Int(start.timeIntervalSince(now).rounded(.up))
+        return left <= 0 ? "Now" : String(format: "%d:%02d", left / 60, left % 60)
+    }
+}

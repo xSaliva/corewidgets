@@ -16,6 +16,7 @@ macOS 14 Sonoma or later, Apple silicon and Intel. No account, no ads, no tracki
 - **Launcher (⌥ Space):** apps, files, quick sums, Shortcuts, a color picker and clipboard history.
 - **Desk:** live music players, widgets for sound, battery, storage, network, CPU, GPU, calendar and weather, focus rounds and Pocket for files and links.
 - **Desk pet:** six pixel pets with names, moods and accessories that walk along your Dock.
+- **New in 3.0.5:** vote for the next feature inside the app or write your own idea, a countdown with a Join button on the closed notch before online meetings, and seasonal outfits for the desk pet.
 - **New in 3.0.4:** notices drop below the notch as a small island (headphones with a battery ring, charging and low battery, volume and brightness as a bar, downloads, timers), a notch background (black, a color, Liquid Glass or your own blurred picture), and Month and Days Left tiles.
 - **New in 3.0.3:** ask Claude from the notch (with your own Claude Code, no key), timers and Pomodoro with the countdown on the closed notch, weather for a city you choose, Reminders, headphone battery notices, a camera mirror and AirDrop from Pocket.
 

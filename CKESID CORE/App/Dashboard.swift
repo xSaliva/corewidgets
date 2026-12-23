@@ -54,6 +54,7 @@ struct Dashboard: View {
                         case .assistant: Panel { AssistantTile(assistant: model.assistant, compact: false) }
                         case .month: Panel { MonthTile(compact: false) }
                         case .days: Panel { DaysLeftTile(compact: false) }
+                        case .ideas: Panel { IdeasTile(compact: false) }
                         }
                         }
                     }
@@ -230,6 +231,10 @@ struct Dashboard: View {
                     }
                 }.padding(.vertical, 7).padding(.horizontal, 10).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("dashboard-launcher")
+            Button { select(.ideas) } label: {
+                Label("Vote for what’s next", systemImage: "hand.thumbsup").lineLimit(1).minimumScaleFactor(0.85)
+                    .font(.system(size: 13, weight: .medium)).padding(.vertical, 7).padding(.horizontal, 10)
+            }.buttonStyle(.plain).accessibilityIdentifier("dashboard-ideas")
             Button { model.dashboardSheet = .discover } label: {
                 Label("Help & tips", systemImage: "questionmark.circle")
                     .font(.system(size: 13, weight: .medium)).padding(.vertical, 7).padding(.horizontal, 10)

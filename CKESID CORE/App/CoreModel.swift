@@ -544,6 +544,8 @@ final class CoreModel: NSObject {
             return focusCycle.reading
         case .assistant:
             return .init(value: "Ask", detail: "Claude", fraction: nil, notes: [])
+        case .ideas:
+            return .init(value: "Vote", detail: "What’s next", fraction: nil, notes: [])
         case .month:
             return .init(value: Date.now.formatted(.dateTime.day()), detail: Date.now.formatted(.dateTime.month(.wide).year()), fraction: nil, notes: [])
         case .days:

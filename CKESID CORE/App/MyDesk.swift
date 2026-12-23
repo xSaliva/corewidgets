@@ -410,6 +410,7 @@ struct MyDeskView: View {
                 Picker("Accessory", selection: Binding(get: { panel.pet.accessory }, set: { value in change { panel.pet.setAccessory(value) } })) {
                     ForEach(PetWearable.allCases) { Text($0.title.proSuffix($0 != .none)).tag($0) }
                 }.labelsHidden().accessibilityIdentifier("pet-accessory")
+                Toggle("Dress for the season", isOn: Binding(get: { panel.pet.seasonal }, set: { value in change { panel.pet.setSeasonal(value) } }))
             }
             }.padding(.top, 10)
             }

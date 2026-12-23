@@ -90,7 +90,8 @@ struct NotchBridge: View {
         .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.78), value: dropped)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(controller.expanded ? "Toggle CoreWidgets Notch" : "Open CoreWidgets Notch")
-        .accessibilityValue(controller.glance?.title ?? (controller.liveTimer != nil ? "Timer running" : ""))
+        .accessibilityValue(controller.glance?.title ?? (controller.liveMeeting.map { "Next meeting: \($0.title)" } ?? (controller.liveTimer != nil ? "Timer running" : "")))
+        .accessibilityActions { if let meeting = joinable { Button("Join \(meeting.title)", action: controller.joinMeeting) } }
         .accessibilityIdentifier("core-notch-control")
     }
 
@@ -129,6 +130,16 @@ struct NotchBridge: View {
                         CKesidMark().fill(.white).frame(width: 13, height: 13)
                     }
                     .frame(width: shoulder + controller.glanceExtension)
+                } else if let meeting = controller.liveMeeting {
+                    HStack(spacing: 4) {
+                        Image(systemName: "video.fill")
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            Text(MeetingSchedule.countdown(to: meeting.start, at: context.date)).monospacedDigit().fixedSize()
+                        }.fixedSize()
+                    }
+                    .font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 4).frame(width: shoulder + controller.glanceExtension)
+                    Spacer(minLength: 0)
                 } else if let timer = controller.liveTimer {
                     HStack(spacing: 4) {
                         Image(systemName: timer.isTimer ? "timer" : timer.stage == .rest ? "cup.and.saucer.fill" : "brain.head.profile")
@@ -163,6 +174,25 @@ struct NotchBridge: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // Beside the notch button, not inside it, so a click on Join never also opens the panel.
+        .overlay(alignment: .trailing) {
+            if let meeting = joinable {
+                Button(action: controller.joinMeeting) {
+                    Text("Join").font(.system(size: 10, weight: .bold)).foregroundStyle(controller.finish.activeInk)
+                        .padding(.horizontal, 12).padding(.vertical, 3)
+                        .background(controller.finish.signal, in: Capsule())
+                        .padding(.horizontal, 6).frame(maxHeight: .infinity).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Join \(meeting.title)")
+                .frame(width: shoulder + controller.glanceExtension)
+            }
+        }
+    }
+
+    /// The meeting whose Join button is showing. A short notice beside the notch takes the space for a moment.
+    private var joinable: AgendaEvent? {
+        if let glance = controller.glance, !glance.drops { return nil }
+        return controller.liveMeeting
     }
 }
 
@@ -695,6 +725,7 @@ struct QuickPanelSurface: View {
                                        expand: controller.openAssistant)
         case .month: MonthTile(compact: true, dense: compactStrip)
         case .days: DaysLeftTile(compact: true, dense: compactStrip)
+        case .ideas: IdeasTile(compact: true, dense: compactStrip, engage: controller.pinWhileInteracting, expand: { controller.open(.ideas) })
         case .overview, .cleanup: EmptyView()
         }
     }

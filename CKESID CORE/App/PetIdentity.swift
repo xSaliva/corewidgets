@@ -25,11 +25,20 @@ enum PetPersonality: String, CaseIterable, Codable, Identifiable {
 }
 
 enum PetWearable: String, CaseIterable, Codable, Identifiable {
-    case none, headphones, scarf, collar
+    case none, headphones, scarf, collar, santa, sunglasses
     var id: Self { self }
-    var title: String { self == .none ? "None" : rawValue.capitalized }
+    var title: String { switch self { case .none: "None"; case .santa: "Santa hat"; default: rawValue.capitalized } }
+    /// A Santa hat from 1 December to 6 January, sunglasses from June to August.
+    static func seasonal(on date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> PetWearable {
+        let day = calendar.dateComponents([.month, .day], from: date)
+        switch (day.month ?? 0, day.day ?? 0) {
+        case (12, _), (1, ...6): return .santa
+        case (6...8, _): return .sunglasses
+        default: return .none
+        }
+    }
     var icon: String {
-        switch self { case .none: "circle.dashed"; case .headphones: "headphones"; case .scarf: "wind"; case .collar: "seal" }
+        switch self { case .none: "circle.dashed"; case .headphones: "headphones"; case .scarf: "wind"; case .collar: "seal"; case .santa: "snowflake"; case .sunglasses: "sunglasses" }
     }
 }
 
@@ -38,15 +47,19 @@ struct PetIdentity: Codable, Equatable {
     var personality: PetPersonality = .playful
     var accessory: PetWearable = .none
     var focusBuddy = true
+    var seasonal = true
+    /// A chosen accessory always wins over the season.
+    func outfit(on date: Date) -> PetWearable { accessory == .none && seasonal ? .seasonal(on: date) : accessory }
 
     init() {}
-    enum CodingKeys: String, CodingKey { case name, personality, accessory, focusBuddy }
+    enum CodingKeys: String, CodingKey { case name, personality, accessory, focusBuddy, seasonal }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         name = Self.cleanName(try c.decodeIfPresent(String.self, forKey: .name) ?? "")
         personality = (try c.decodeIfPresent(String.self, forKey: .personality)).flatMap(PetPersonality.init(rawValue:)) ?? .playful
         accessory = (try c.decodeIfPresent(String.self, forKey: .accessory)).flatMap(PetWearable.init(rawValue:)) ?? .none
         focusBuddy = try c.decodeIfPresent(Bool.self, forKey: .focusBuddy) ?? true
+        seasonal = try c.decodeIfPresent(Bool.self, forKey: .seasonal) ?? true
     }
     static func cleanName(_ input: String) -> String {
         let pieces = input.components(separatedBy: .whitespacesAndNewlines)

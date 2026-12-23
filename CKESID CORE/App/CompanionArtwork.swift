@@ -47,7 +47,8 @@ enum PetWearables {
         }
         func pixel(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ ink: Int) {
             let colors: [(CGFloat, CGFloat, CGFloat)] = [(36/255, 38/255, 43/255), (192/255, 196/255, 199/255),
-                                                       (101/255, 106/255, 113/255), monochrome ? (249/255, 249/255, 246/255) : (1, 201/255, 60/255)]
+                                                       (101/255, 106/255, 113/255), monochrome ? (249/255, 249/255, 246/255) : (1, 201/255, 60/255),
+                                                       monochrome ? (101/255, 106/255, 113/255) : (214/255, 48/255, 49/255), (249/255, 249/255, 246/255)]
             let c = colors[ink]
             context.setFillColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
             context.fill(CGRect(x: x.rounded(), y: max(3, y.rounded()), width: width.rounded(), height: height.rounded()))
@@ -80,8 +81,59 @@ enum PetWearables {
             pixel(left + 2, neck, head.width - 4, 2, 0)
             pixel(left + 3, neck + 1, head.width - 6, 1, 1)
             pixel(head.midX, neck - 1, 2, 2, 3)
+        case .santa:
+            // A brim across the crown, three steps up and a bobble that falls to one side.
+            let found = features(of: image, head: head)
+            let crown = found.crown - (skin == .clover ? 4 : 0) // The hare's ears tuck into the hat.
+            let width = min(10, head.width - 1), start = (head.midX + found.shift - width / 2).rounded()
+            pixel(start, crown, width, 2, 5)
+            pixel(start + 1, crown + 2, width - 2, 2, 4)
+            pixel(start + 2, crown + 4, width - 4, 1, 4)
+            pixel(start, crown + 4, 2, 1, 4)
+            pixel(start - 1, crown + 2, 2, 2, 5)
+        case .sunglasses:
+            let found = features(of: image, head: head)
+            let eyes = found.eyes ?? CGRect(x: head.midX + found.shift - 1, y: found.crown - (head.width > 8 ? 4 : 3), width: head.width > 8 ? 5 : 2, height: 1)
+            let low = eyes.maxY - 2, twin = eyes.width >= 6
+            // One long bar from the temple, then a lens for each eye that shows.
+            pixel(eyes.minX - (twin ? 1 : 4), eyes.maxY, eyes.width + (twin ? 2 : 5), 1, 0)
+            for x in twin ? [eyes.minX - 1, eyes.maxX - 3] : [eyes.minX - 1] {
+                let width: CGFloat = twin ? 4 : eyes.width + 2
+                pixel(x, low, width, 2, 0)
+                pixel(x + 1, low + 1, 1, 1, 1)
+            }
         }
         return context.makeImage() ?? image
+    }
+
+    /// The top of the head, without ears or antennas, and the box around the dark eyes. Read from the frame itself,
+    /// because a nap or a trick moves the head.
+    private static func features(of image: CGImage, head: CGRect) -> (crown: CGFloat, shift: CGFloat, eyes: CGRect?) {
+        var bytes = [UInt8](repeating: 0, count: 28 * 28 * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: 28, height: 28, bitsPerComponent: 8, bytesPerRow: 28 * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.interpolationQuality = .none
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 28, height: 28))
+            return true
+        }
+        guard drawn else { return (head.maxY, 0, nil) }
+        func opaque(_ x: Int, _ y: Int) -> Bool { bytes[((27 - y) * 28 + x) * 4 + 3] > 127 }
+        func dark(_ x: Int, _ y: Int) -> Bool {
+            let i = ((27 - y) * 28 + x) * 4
+            return bytes[i + 3] > 127 && bytes[i] < 70 && bytes[i + 1] < 70 && bytes[i + 2] < 80
+        }
+        // A head pulled in, like the tortoise's, ends before its usual place.
+        let edge = (0..<28).last { x in (3..<Int(head.maxY)).contains { opaque(x, $0) } } ?? 27
+        let shift = min(0, CGFloat(edge + 1) - head.maxX)
+        let columns = max(0, Int(head.minX + shift))..<min(28, Int(head.maxX + shift))
+        guard let top = (3..<28).reversed().first(where: { y in columns.filter { opaque($0, y) }.count * 10 >= columns.count * 7 }) else { return (head.maxY, shift, nil) }
+        var eyes: CGRect?
+        for y in max(3, top - 6)...top { for x in columns where dark(x, y) {
+            let dot = CGRect(x: x, y: y, width: 1, height: 1)
+            eyes = eyes?.union(dot) ?? dot
+        } }
+        return (CGFloat(top + 1), shift, eyes)
     }
 }
 

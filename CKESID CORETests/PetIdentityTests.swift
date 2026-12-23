@@ -100,7 +100,9 @@ final class PetIdentityTests: XCTestCase {
                 XCTAssertEqual(pixels.suffix(base.bytesPerRow * 2), original.suffix(base.bytesPerRow * 2), "Sole changed: \(skin)/\(item)")
                 XCTAssertNotEqual(pixels, original, "Missing accessory: \(skin)/\(item)")
                 let mono = PetWearables.apply(item, to: base, skin: skin, monochrome: true)
-                XCTAssertNotEqual(pixels, try XCTUnwrap(mono.dataProvider?.data) as Data)
+                let monoPixels = try XCTUnwrap(mono.dataProvider?.data) as Data
+                // Sunglasses are black and silver in both finishes; everything else carries a color that Monochrome replaces.
+                if item == .sunglasses { XCTAssertEqual(pixels, monoPixels) } else { XCTAssertNotEqual(pixels, monoPixels) }
             }
         }
         let frames = CompanionFrames(skin: .pip, custom: nil, monochrome: false, accessory: .scarf)

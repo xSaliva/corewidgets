@@ -225,6 +225,9 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
             let note = TimerAlert.notice(for: ended)
             self?.presentGlance(.activity(NotchActivity(symbol: note.0, title: note.1, detail: "Timer", tone: .signal)), lasting: 5)
         }
+        MeetingWatch.shared.onChange = { [weak self] in self?.updateBridgeFrame() }
+        MeetingWatch.shared.onNotice = { [weak self] activity in self?.showActivity(activity, lasting: 6) }
+        MeetingWatch.shared.install(services: model.services)
         if pet.enabled { pet.refreshPlayback?() }
         let services = model.services
         pet.setPlayingSource(services.musicPlaying == true ? services.musicSource.bundleIdentifier : nil)
@@ -495,8 +498,20 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         return progress
     }
 
+    /// An online meeting about to start: a countdown on the left, Join on the right. It stays while the panel is open,
+    /// so that Join does not move away from the pointer when hovering opens the notch.
+    var liveMeeting: AgendaEvent? {
+        guard mode != .hidden, showsGlances else { return nil }
+        return MeetingWatch.shared.current
+    }
+
+    func joinMeeting() {
+        MeetingWatch.shared.join()
+        if expanded { close() }
+    }
+
     var glanceExtension: CGFloat {
-        guard glance != nil || liveTimer != nil, let notch, let screen = anchorScreen else { return 0 }
+        guard glance != nil || liveTimer != nil || liveMeeting != nil, let notch, let screen = anchorScreen else { return 0 }
         return max(0, min(92, notch.bridge.minX - screen.frame.minX, screen.frame.maxX - notch.bridge.maxX))
     }
 

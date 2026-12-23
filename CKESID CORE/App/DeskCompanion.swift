@@ -20,6 +20,9 @@ final class DeskCompanion: NSObject {
     var displayName: String { identity.displayName(fallback: skin.title) }
     var personality: PetPersonality { identity.personality }
     var accessory: PetWearable { ProStore.shared.isPro ? identity.accessory : .none }
+    /// What it wears today: the chosen accessory, or the season's.
+    var outfit: PetWearable { ProStore.shared.isPro ? identity.outfit(on: .now) : .none }
+    var seasonal: Bool { identity.seasonal }
     var focusBuddy: Bool { identity.focusBuddy }
     private(set) var focusing = false
     private var focusPaused = false
@@ -198,6 +201,7 @@ final class DeskCompanion: NSObject {
         if value != .none, !ProGate.allows(.pets) { return }
         var next = identity; next.accessory = value; restoreIdentity(next)
     }
+    func setSeasonal(_ value: Bool) { var next = identity; next.seasonal = value; restoreIdentity(next); refresh() }
     func setFocusBuddy(_ value: Bool) { var next = identity; next.focusBuddy = value; restoreIdentity(next) }
 
     func updateFocus(_ session: FocusSession?) {
@@ -484,14 +488,14 @@ final class DeskCompanion: NSObject {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let presentation = Presentation(frame: route.frame, route: route.points, size: size, orbit: orbit, dockEdge: edge,
                                         skin: skin, pace: pace, finish: finish, reducedMotion: reduce,
-                                        personality: personality, accessory: accessory)
+                                        personality: personality, accessory: outfit)
         if presentation != lastPresentation {
             lastPresentation = presentation
             let panel = overlay ?? CompanionPanel()
             overlay = panel
             panel.onSpeechEnded = { [weak self] in self?.syncMusic() }
             let image = skin == .custom ? customImage : nil
-            let frames = CompanionFrames(skin: skin, custom: image, monochrome: finish == .monochrome, accessory: accessory)
+            let frames = CompanionFrames(skin: skin, custom: image, monochrome: finish == .monochrome, accessory: outfit)
             panel.present(route: route, frames: frames, size: size, pace: pace, orbit: orbit, dock: edge,
                           skin: skin, reducedMotion: reduce, monochrome: finish == .monochrome, personality: personality)
         }

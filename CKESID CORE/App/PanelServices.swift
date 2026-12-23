@@ -118,6 +118,8 @@ final class PanelServices {
     private(set) var todayDate: Date?
     var onPlaybackChange: (@MainActor (Bool) -> Void)?
     var onTrackChange: (@MainActor (NowPlaying) -> Void)?
+    /// Called after every calendar reading.
+    @ObservationIgnored var onAgendaChange: (@MainActor () -> Void)?
     @ObservationIgnored private var externalRefresh: Task<Void, Never>?
     var onWidgetChange: (@MainActor () -> Void)?
 
@@ -520,7 +522,7 @@ final class PanelServices {
         refreshAgenda(force: true)
     }
 
-    private func refreshAgenda(force: Bool = false) {
+    func refreshAgenda(force: Bool = false) {
         guard force || (agendaTask == nil && Date().timeIntervalSince(lastAgendaRefresh) >= 20) else { return }
         agendaTask?.cancel()
         lastAgendaRefresh = .now
@@ -539,6 +541,7 @@ final class PanelServices {
             todayDate = todayEvents == nil ? nil : today
             agendaTask = nil
             if previous != calendarReading || previousDate != todayDate { onWidgetChange?() }
+            onAgendaChange?()
         }
     }
 

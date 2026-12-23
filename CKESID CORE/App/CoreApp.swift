@@ -146,6 +146,12 @@ final class CoreLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HeadphonesWatcher.shared.start()
         AppUpdater.shared.onFound = { [weak quickPanel] version in quickPanel?.showNotice("arrow.down.app.fill", "CoreWidgets \(version) is ready") }
         AppUpdater.shared.start()
+        if let arrival = IdeasBoard.shared.takeArrival() {
+            Task { [weak quickPanel] in
+                try? await Task.sleep(for: .seconds(3))
+                quickPanel?.showActivity(NotchActivity(symbol: "hand.thumbsup.fill", title: arrival, detail: "You voted for it. It’s here.", tone: .signal), lasting: 7)
+            }
+        }
         // A widget can also launch the app in the background.
         openDashboardOnActivation()
     }

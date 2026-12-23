@@ -222,6 +222,7 @@ struct Dashboard: View {
                             selected: model.deskPage == page) { show(page) }
             }
             Spacer()
+            if let message = OwnerNews.shared.message { OwnerMessageCard(message: message) }
             Button { LauncherController.shared.show() } label: {
                 HStack {
                     Label("Launcher", systemImage: "magnifyingglass").font(.system(size: 13, weight: .medium)).fixedSize()
@@ -974,5 +975,29 @@ private struct CapacityStrip: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// A message from Christos in the sidebar, until it is closed.
+struct OwnerMessageCard: View {
+    let message: OwnerMessage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("From Christos").font(.system(size: 10, weight: .medium)).foregroundStyle(Finish.secondary)
+                Spacer(minLength: 4)
+                Button { OwnerNews.shared.dismiss() } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).frame(width: 18, height: 18).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).foregroundStyle(Finish.secondary).accessibilityLabel("Close message").accessibilityIdentifier("owner-message-close")
+            }
+            Text(message.title).font(.system(size: 12, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(message.text).font(.system(size: 11)).foregroundStyle(Finish.secondary).fixedSize(horizontal: false, vertical: true)
+            if let link = message.link {
+                Link("Open", destination: link).font(.system(size: 11, weight: .semibold)).accessibilityIdentifier("owner-message-open")
+            }
+        }
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .background(Finish.text.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+        .padding(.bottom, 6)
     }
 }

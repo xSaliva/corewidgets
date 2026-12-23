@@ -658,6 +658,7 @@ final class QuickPanelController: NSObject, NSWindowDelegate, NSMenuDelegate {
         addMenuItem("Choose a desk setup…", action: #selector(showDeskSetup), to: menu)
         addMenuItem("Open Dashboard", action: #selector(openDashboardFromMenuBar), to: menu)
         #if !COREWIDGETS_LIVE_MUSIC
+        if let message = OwnerNews.shared.message { addMenuItem("From Christos: " + message.title, action: #selector(openDashboardFromMenuBar), to: menu) }
         addMenuItem(AppUpdater.shared.menuTitle, action: #selector(checkForUpdates), to: menu)
         #endif
         addMenuItem("Quit CoreWidgets", action: #selector(quitFromMenuBar), to: menu)

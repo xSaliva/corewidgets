@@ -146,6 +146,10 @@ final class CoreLifecycle: NSObject, NSApplicationDelegate, NSWindowDelegate {
         HeadphonesWatcher.shared.start()
         AppUpdater.shared.onFound = { [weak quickPanel] version in quickPanel?.showNotice("arrow.down.app.fill", "CoreWidgets \(version) is ready") }
         AppUpdater.shared.start()
+        OwnerNews.shared.onArrival = { [weak quickPanel] message in
+            quickPanel?.showActivity(NotchActivity(symbol: "megaphone.fill", title: message.title, detail: "From Christos · open CoreWidgets to read it", tone: .signal), lasting: 7)
+        }
+        OwnerNews.shared.start()
         if let arrival = IdeasBoard.shared.takeArrival() {
             Task { [weak quickPanel] in
                 try? await Task.sleep(for: .seconds(3))

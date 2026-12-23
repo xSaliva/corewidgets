@@ -179,14 +179,15 @@ final class HeadphonesWatcher: NSObject {
         disconnectNotes.values.forEach { $0.unregister() }; disconnectNotes = [:]
     }
 
+    // macOS calls these two on a Bluetooth queue of its own, not on the main one: assuming the main one here closed the app.
     @objc nonisolated private func connected(_ note: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
         nonisolated(unsafe) let device = device
-        MainActor.assumeIsolated { handleConnect(device) }
+        DispatchQueue.main.async { self.handleConnect(device) }
     }
 
     @objc nonisolated private func disconnected(_ note: IOBluetoothUserNotification, fromDevice device: IOBluetoothDevice) {
         nonisolated(unsafe) let device = device
-        MainActor.assumeIsolated {
+        DispatchQueue.main.async { [self] in
             let id = device.addressString ?? ""
             disconnectNotes[id]?.unregister(); disconnectNotes[id] = nil
             guard Self.isAudio(device), let name = device.name else { return }
